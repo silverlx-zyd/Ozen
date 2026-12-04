@@ -14,5 +14,7 @@ class MlKitTranslator : Translator {
             .build()
     )
 
+    override val name = "mlkit"
+
     override suspend fun translate(hebrew: String): String = client.translate(hebrew).await()
 }

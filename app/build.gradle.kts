@@ -52,6 +52,10 @@ android {
 
     buildFeatures { compose = true }
 
+    // sherpa-onnx and the ONNX Runtime AAR both ship libonnxruntime.so. One copy must serve both:
+    // the sherpa build is newer than the AAR's API level, so the Java API stays compatible (see NllbTranslator).
+    packaging.jniLibs.pickFirsts += "**/libonnxruntime.so"
+
     sourceSets.getByName("main").jniLibs.directories.add(sherpaDir.get().dir("jniLibs").asFile.absolutePath)
     defaultConfig.ndk.abiFilters += "arm64-v8a"
 
@@ -69,6 +73,8 @@ android {
                     test.systemProperty("robolectric.offline", "true")
                     test.systemProperty("robolectric.dependency.dir", dir)
                 }
+                // Optional: the downloaded NLLB files, for the tests that run the real model on the JVM.
+                System.getProperty("ozen.nllb.dir")?.let { test.systemProperty("ozen.nllb.dir", it) }
                 val shots = System.getProperty("ozen.screenshots")
                 if (shots != null) test.systemProperty("ozen.screenshots", shots)
                 else test.filter.excludeTestsMatching("*ScreenshotTest*") // opt-in: needs the Android framework jar
@@ -91,6 +97,8 @@ dependencies {
     implementation(libs.mlkit.translate)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
+    implementation(libs.onnxruntime.android)
+    implementation(libs.gson)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
@@ -98,4 +106,5 @@ dependencies {
     testImplementation(libs.compose.ui.test)
     debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.onnxruntime.jvm) // opt-in NLLB test against the real model on the JVM
 }

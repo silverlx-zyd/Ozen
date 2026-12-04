@@ -1,6 +1,7 @@
 package com.ozen.app.setup
 
 import com.ozen.app.asr.RecognizerEngine
+import com.ozen.app.translate.TranslatorEngine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -13,6 +14,7 @@ import org.junit.Test
 private class FakeSource(
     override val id: String,
     override val engines: Set<RecognizerEngine> = RecognizerEngine.entries.toSet(),
+    override val translators: Set<TranslatorEngine> = TranslatorEngine.entries.toSet(),
     var installed: Boolean = false,
     var failDownload: Boolean = false,
 ) : PackSource {
@@ -28,6 +30,19 @@ private class FakeSource(
 }
 
 class ReadinessTest {
+    @Test fun onlyTheChosenTranslatorsItemsAreDownloadedAndRequired() = runTest {
+        val mlkit = FakeSource("mlkit", translators = setOf(TranslatorEngine.MLKIT))
+        val nllb = FakeSource("nllb", translators = setOf(TranslatorEngine.NLLB))
+        val r = Readiness(listOf(mlkit, nllb))
+        r.prepare(RecognizerEngine.SYSTEM, TranslatorEngine.MLKIT)
+        assertEquals(1, mlkit.downloads); assertEquals(0, nllb.downloads)
+        assertTrue(r.isReady(RecognizerEngine.SYSTEM, TranslatorEngine.MLKIT))
+        assertFalse(r.isReady(RecognizerEngine.SYSTEM, TranslatorEngine.NLLB)) // switching engines needs its own pack
+        r.prepare(RecognizerEngine.SYSTEM, TranslatorEngine.NLLB)
+        assertEquals(1, nllb.downloads)
+        assertTrue(r.isReady(RecognizerEngine.SYSTEM, TranslatorEngine.NLLB))
+    }
+
     @Test fun prepareDownloadsMissingItemsOfActiveEngine() = runTest { // E01-REQ-04
         val system = FakeSource("system", setOf(RecognizerEngine.SYSTEM))
         val embedded = FakeSource("embedded", setOf(RecognizerEngine.EMBEDDED))

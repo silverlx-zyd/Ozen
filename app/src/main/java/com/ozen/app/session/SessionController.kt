@@ -336,7 +336,7 @@ class SessionController(
         "ttsStart" to ttsStart, "ttsEnd" to ttsEnd,
         "lagMs" to if (speechEnd != null && ttsStart != null) ttsStart - speechEnd else null,
         "device" to deviceName(_ui.value.output), "dropped" to dropped, "failure" to failure,
-        "confidence" to confidences[item.id],
+        "confidence" to confidences[item.id], "translator" to translator.name,
     )
 
     private fun deviceName(d: OutputDevice) = when (d) {

@@ -18,6 +18,11 @@ import com.ozen.app.setup.SystemRecognizerSource
 import com.ozen.app.setup.DEFAULT_RATE
 import com.ozen.app.speech.TtsSpeaker
 import com.ozen.app.translate.MlKitTranslator
+import com.ozen.app.translate.SwitchingTranslator
+import com.ozen.app.translate.TranslatorEngine
+import com.ozen.app.translate.nllb.NllbModel
+import com.ozen.app.translate.nllb.NllbSource
+import com.ozen.app.translate.nllb.NllbTranslator
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,24 +44,32 @@ class OzenApp : Application() {
 
     @Volatile var speechRate: Float = DEFAULT_RATE
     @Volatile var engine: RecognizerEngine = RecognizerEngine.SYSTEM
+    @Volatile var translatorEngine: TranslatorEngine = TranslatorEngine.MLKIT
+    private lateinit var nllb: NllbTranslator
 
     override fun onCreate() {
         super.onCreate()
         settings = Settings(this)
         settings.speechRate.onEach { speechRate = it }.launchIn(appScope)
         settings.engine.onEach { engine = it }.launchIn(appScope)
+        nllb = NllbTranslator(NllbModel.dir(this))
+        settings.translator.onEach { chosen ->
+            translatorEngine = chosen
+            // About a gigabyte of native memory: load it ahead of the first phrase, free it when not chosen.
+            if (chosen == TranslatorEngine.NLLB) warmUpNllb() else appScope.launch(Dispatchers.Default) { nllb.release() }
+        }.launchIn(appScope)
 
         logFile = File(filesDir, "session-log.jsonl")
         readiness = Readiness(listOf(
             SystemRecognizerSource(this), MlKitSource(), RussianVoiceSource(this),
-        ) + EmbeddedModelSource(this) + com.ozen.app.asr.embedded.LanguageIdSource(this))
+        ) + EmbeddedModelSource(this) + com.ozen.app.asr.embedded.LanguageIdSource(this) + NllbSource(this))
         val outputs = AndroidOutputMonitor(this)
         val system = SystemRecognizer(this)
         val embedded = EmbeddedRecognizer(this)
         controller = SessionController(
             scope = appScope,
             recognizer = { recognizerFor(engine, system, embedded) },
-            translator = MlKitTranslator(),
+            translator = SwitchingTranslator({ translatorEngine }, MlKitTranslator(), nllb),
             speaker = TtsSpeaker(this),
             outputs = outputs.device,
             log = FileSessionLog(logFile),
@@ -72,8 +85,15 @@ class OzenApp : Application() {
     }
 
     suspend fun prepare() {
-        readiness.prepare(engine)
+        readiness.prepare(engine, translatorEngine)
         autoSelectEngine()
+        if (translatorEngine == TranslatorEngine.NLLB) warmUpNllb()
+    }
+
+    private fun warmUpNllb() {
+        if (!NllbModel.present(this)) return
+        // A failed load is reported by the first translation (INV-5); here it must not crash the app.
+        appScope.launch(Dispatchers.Default) { runCatching { nllb.warmUp() } }
     }
 
     private suspend fun autoSelectEngine() {

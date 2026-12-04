@@ -1,6 +1,7 @@
 package com.ozen.app.setup
 
 import com.ozen.app.asr.RecognizerEngine
+import com.ozen.app.translate.TranslatorEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +17,7 @@ data class ModelPackItem(
     val state: PackState,
     val detail: String = "",
     val engines: Set<RecognizerEngine> = RecognizerEngine.entries.toSet(),
+    val translators: Set<TranslatorEngine> = TranslatorEngine.entries.toSet(),
 )
 
 data class CheckResult(val state: PackState, val detail: String = "")
@@ -25,6 +27,7 @@ interface PackSource {
     val id: String
     val label: String
     val engines: Set<RecognizerEngine> get() = RecognizerEngine.entries.toSet()
+    val translators: Set<TranslatorEngine> get() = TranslatorEngine.entries.toSet()
     suspend fun check(): CheckResult
     suspend fun download(): CheckResult
 }
@@ -32,7 +35,7 @@ interface PackSource {
 /** The single registry of Model pack items (AD-9). */
 class Readiness(private val sources: List<PackSource>) {
     private val _items = MutableStateFlow(sources.map {
-        ModelPackItem(it.id, it.label, PackState.MISSING, "", it.engines)
+        ModelPackItem(it.id, it.label, PackState.MISSING, "", it.engines, it.translators)
     })
     val items: StateFlow<List<ModelPackItem>> = _items.asStateFlow()
 
@@ -46,12 +49,12 @@ class Readiness(private val sources: List<PackSource>) {
         }
     }
 
-    /** Downloads every item of [engine] that is not ready yet. Also serves as Retry. */
-    suspend fun prepare(engine: RecognizerEngine) {
+    /** Downloads every item of [engine] and [translator] that is not ready yet. Also serves as Retry. */
+    suspend fun prepare(engine: RecognizerEngine, translator: TranslatorEngine = TranslatorEngine.MLKIT) {
         if (!lock.tryLock()) return // one Prepare at a time
         try {
             refresh()
-            for (source in sources.filter { engine in it.engines }) {
+            for (source in sources.filter { engine in it.engines && translator in it.translators }) {
                 if (stateOf(source.id) == PackState.READY) continue
                 set(source, CheckResult(PackState.DOWNLOADING))
                 try {
@@ -67,9 +70,9 @@ class Readiness(private val sources: List<PackSource>) {
         }
     }
 
-    /** Start is enabled only when every item of the active engine is ready (E01-REQ-08). */
-    fun isReady(engine: RecognizerEngine): Boolean =
-        _items.value.filter { engine in it.engines }.all { it.state == PackState.READY }
+    /** Start is enabled only when every item of the active engines is ready (E01-REQ-08). */
+    fun isReady(engine: RecognizerEngine, translator: TranslatorEngine = TranslatorEngine.MLKIT): Boolean =
+        _items.value.filter { engine in it.engines && translator in it.translators }.all { it.state == PackState.READY }
 
     private fun stateOf(id: String) = _items.value.first { it.id == id }.state
 

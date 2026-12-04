@@ -35,6 +35,10 @@
     <string name="engine_title">Движок распознавания</string>
     <string name="engine_system">Встроенный (Android)</string>
     <string name="engine_embedded">Свой (на устройстве)</string>
+    <string name="translator_title">Движок перевода</string>
+    <string name="translator_mlkit">Google ML Kit (быстро, через английский)</string>
+    <string name="translator_nllb">NLLB (напрямую иврит → русский, медленнее)</string>
+    <string name="translator_nllb_note">Нужно скачать ≈910 МБ и около 1 ГБ памяти. Первая фраза после запуска приложения может идти дольше.</string>
 
     <string name="disconnect_title">Слуховые аппараты отключились</string>
     <string name="disconnect_text">Продолжить через динамик телефона или остановить?</string>

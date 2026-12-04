@@ -34,6 +34,7 @@ import com.ozen.app.R
 import com.ozen.app.asr.RecognizerEngine
 import com.ozen.app.setup.ModelPackItem
 import com.ozen.app.setup.PackState
+import com.ozen.app.translate.TranslatorEngine
 import kotlinx.coroutines.launch
 
 /** Prepare, the Hebrew check, engine choice and log export behind one Settings button (E05-REQ-10). */
@@ -42,6 +43,7 @@ fun SetupScreen(app: OzenApp, onBack: () -> Unit) {
     val context = LocalContext.current
     val items by app.readiness.items.collectAsStateWithLifecycle()
     val engine by app.settings.engine.collectAsState(initial = app.engine)
+    val translator by app.settings.translator.collectAsState(initial = app.translatorEngine)
     val scope = rememberCoroutineScope()
     SetupContent(
         items = items, engine = engine, onBack = onBack,
@@ -49,6 +51,8 @@ fun SetupScreen(app: OzenApp, onBack: () -> Unit) {
         onVoiceSettings = { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
         onEngine = { scope.launch { app.settings.setEngine(it, manual = true) } },
         onExport = { exportLog(context, app) },
+        translator = translator,
+        onTranslator = { scope.launch { app.settings.setTranslator(it) } },
     )
 }
 
@@ -57,6 +61,7 @@ fun SetupScreen(app: OzenApp, onBack: () -> Unit) {
 fun SetupContent(
     items: List<ModelPackItem>, engine: RecognizerEngine, onBack: () -> Unit, onPrepare: () -> Unit,
     onVoiceSettings: () -> Unit, onEngine: (RecognizerEngine) -> Unit, onExport: () -> Unit,
+    translator: TranslatorEngine = TranslatorEngine.MLKIT, onTranslator: (TranslatorEngine) -> Unit = {},
 ) {
     val preparing = items.any { it.state == PackState.DOWNLOADING }
 
@@ -80,7 +85,7 @@ fun SetupContent(
             if (hebrew.detail.isNotBlank()) Text(hebrew.detail, fontSize = 14.sp, color = Color.Gray)
         }
 
-        items.filter { engine in it.engines }.forEach { item ->
+        items.filter { engine in it.engines && translator in it.translators }.forEach { item ->
             ItemRow(item)
             if (item.state == PackState.FAILED) {
                 OutlinedButton(onClick = onPrepare, enabled = !preparing) {
@@ -101,6 +106,11 @@ fun SetupContent(
         EngineOption(RecognizerEngine.SYSTEM, R.string.engine_system, engine, onEngine)
         EngineOption(RecognizerEngine.EMBEDDED, R.string.engine_embedded, engine, onEngine)
 
+        Text(stringResource(R.string.translator_title), fontSize = 20.sp)
+        EngineOption(TranslatorEngine.MLKIT, R.string.translator_mlkit, translator, onTranslator)
+        EngineOption(TranslatorEngine.NLLB, R.string.translator_nllb, translator, onTranslator)
+        if (translator == TranslatorEngine.NLLB) Text(stringResource(R.string.translator_nllb_note), fontSize = 14.sp, color = Color.Gray)
+
         OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.export_log), fontSize = 18.sp)
         }
@@ -120,7 +130,7 @@ private fun ItemRow(item: ModelPackItem) {
 }
 
 @Composable
-private fun EngineOption(value: RecognizerEngine, label: Int, selected: RecognizerEngine, onSelect: (RecognizerEngine) -> Unit) {
+private fun <T> EngineOption(value: T, label: Int, selected: T, onSelect: (T) -> Unit) {
     Row(Modifier.fillMaxWidth().selectable(selected == value) { onSelect(value) }, verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected = selected == value, onClick = { onSelect(value) })
         Text(stringResource(label), fontSize = 18.sp)

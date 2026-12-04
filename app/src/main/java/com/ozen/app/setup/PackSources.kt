@@ -96,6 +96,7 @@ class SystemRecognizerSource(private val context: Context) : PackSource {
 class MlKitSource : PackSource {
     override val id = "mlkit-he-ru"
     override val label = "Перевод иврит → русский"
+    override val translators = setOf(com.ozen.app.translate.TranslatorEngine.MLKIT)
 
     private val models = listOf(TranslateLanguage.HEBREW, TranslateLanguage.RUSSIAN)
         .map { TranslateRemoteModel.Builder(it).build() }

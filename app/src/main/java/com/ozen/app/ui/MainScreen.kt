@@ -59,7 +59,8 @@ fun MainScreen(app: OzenApp, onStart: () -> Unit, onSettings: () -> Unit) {
     val rate by app.settings.speechRate.collectAsState(initial = 1.0f)
     val engine by app.settings.engine.collectAsState(initial = app.engine)
     val scope = rememberCoroutineScope()
-    val ready = items.isNotEmpty() && app.readiness.isReady(engine)
+    val translator by app.settings.translator.collectAsState(initial = app.translatorEngine)
+    val ready = items.isNotEmpty() && app.readiness.isReady(engine, translator)
     MainContent(
         ui = ui, rate = rate, ready = ready,
         onRate = { scope.launch { app.settings.setSpeechRate(it) } },

@@ -1,0 +1,49 @@
+name: Publish fast NLLB decoder
+
+# Builds the patched NLLB decoder (see tools/fast_nllb_decoder.py) and puts it on the same R2 bucket as the APK.
+# The app downloads it in Prepare when the "NLLB" translation engine is chosen.
+on:
+  push:
+    paths:
+      - tools/fast_nllb_decoder.py
+      - .github/workflows/nllb-model.yml
+  workflow_dispatch:
+
+env:
+  SOURCE: https://huggingface.co/Xenova/nllb-200-distilled-600M/resolve/261c31d1a5732c67cdd16d80e8d6088507c7ccea/onnx/decoder_model_merged_quantized.onnx
+  KEY: models/nllb/decoder_model_merged_fast.onnx
+  EXPECTED_SIZE: "475506241"
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install onnx==1.23.2
+      - name: Download the original decoder
+        run: curl -fL --retry 3 -o decoder.onnx "$SOURCE" && ls -l decoder.onnx
+      - name: Patch the output projection to int8
+        run: python tools/fast_nllb_decoder.py decoder.onnx decoder_fast.onnx
+      - name: Check the size the app expects
+        run: |
+          SIZE=$(stat -c %s decoder_fast.onnx)
+          echo "patched decoder: $SIZE bytes (app expects $EXPECTED_SIZE)"
+          [ "$SIZE" = "$EXPECTED_SIZE" ] || { echo "Size differs: update NllbModel.kt"; exit 1; }
+      - name: Upload to Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_BUCKET" ]; then
+            echo "R2 secrets are not set; cannot publish."; exit 1
+          fi
+          aws s3 cp decoder_fast.onnx "s3://${R2_BUCKET}/${KEY}" \
+            --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+            --content-type application/octet-stream
+          curl -sI "https://store.silverlx.com/${KEY}" | head -5
