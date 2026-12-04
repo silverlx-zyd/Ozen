@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
  */
 object EmbeddedModel {
     const val ID = "embedded-he"
-    private const val BASE = "https://huggingface.co/ivrit-ai/zipformer2-66m-streaming-he/resolve/main/sherpa-onnx/"
+    const val BASE_URL = "https://huggingface.co/ivrit-ai/zipformer2-66m-streaming-he/resolve/main/sherpa-onnx/"
     val FILES = mapOf(
         "encoder.int8.onnx" to 70_478_964L,
         "decoder.int8.onnx" to 1_049_105L,
@@ -79,31 +79,85 @@ class EmbeddedModelSource(private val context: Context) : PackSource {
         }
     }
 
-    override suspend fun download(): CheckResult = withContext(Dispatchers.IO) {
-        val dir = EmbeddedModel.dir(context).also { it.mkdirs() }
-        for ((name, size) in EmbeddedModel.FILES) {
-            val target = File(dir, name)
-            if (target.isFile && target.length() == size) continue
-            val tmp = File(dir, "$name.part")
-            val conn = URL("https://huggingface.co/ivrit-ai/zipformer2-66m-streaming-he/resolve/main/sherpa-onnx/$name")
-                .openConnection() as HttpURLConnection
-            try {
-                conn.connectTimeout = 15_000; conn.readTimeout = 30_000
-                conn.inputStream.use { input -> tmp.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        ensureActive()
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                    }
-                } }
-            } finally {
-                conn.disconnect()
-            }
-            if (tmp.length() != size) { tmp.delete(); error("Файл $name скачан не полностью") }
-            tmp.renameTo(target)
+    override suspend fun download(): CheckResult {
+        downloadFiles(EmbeddedModel.dir(context), EmbeddedModel.FILES) { EmbeddedModel.BASE_URL + it }
+        return check()
+    }
+}
+
+/**
+ * Whisper-tiny used only to name the spoken language of a phrase, so speech that is not Hebrew is never
+ * pushed through the Hebrew-only recognizer and translated (the recognizer cannot say "this is not Hebrew").
+ */
+object LanguageIdModel {
+    const val ID = "embedded-lid"
+    private const val BASE = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/"
+    val FILES = mapOf(
+        "tiny-encoder.int8.onnx" to 12_937_772L,
+        "tiny-decoder.int8.onnx" to 89_855_401L,
+        "tiny-tokens.txt" to 816_730L,
+    )
+
+    fun dir(context: Context) = File(context.filesDir, "models/whisper-tiny-lid")
+    fun url(name: String) = BASE + name
+    fun present(context: Context) = FILES.all { (name, size) -> File(dir(context), name).let { it.isFile && it.length() == size } }
+
+    fun config(context: Context): com.k2fsa.sherpa.onnx.SpokenLanguageIdentificationConfig {
+        val d = dir(context)
+        return com.k2fsa.sherpa.onnx.SpokenLanguageIdentificationConfig(
+            whisper = com.k2fsa.sherpa.onnx.SpokenLanguageIdentificationWhisperConfig(
+                encoder = File(d, "tiny-encoder.int8.onnx").path,
+                decoder = File(d, "tiny-decoder.int8.onnx").path,
+            ),
+            numThreads = 2,
+        )
+    }
+}
+
+internal suspend fun downloadFiles(dir: File, files: Map<String, Long>, urlOf: (String) -> String) = withContext(Dispatchers.IO) {
+    dir.mkdirs()
+    for ((name, size) in files) {
+        val target = File(dir, name)
+        if (target.isFile && target.length() == size) continue
+        val tmp = File(dir, "$name.part")
+        val conn = URL(urlOf(name)).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 15_000; conn.readTimeout = 30_000
+            conn.inputStream.use { input -> tmp.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    ensureActive()
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                }
+            } }
+        } finally {
+            conn.disconnect()
         }
-        check()
+        if (tmp.length() != size) { tmp.delete(); error("Файл $name скачан не полностью") }
+        tmp.renameTo(target)
+    }
+}
+
+class LanguageIdSource(private val context: Context) : PackSource {
+    override val id = LanguageIdModel.ID
+    override val label = "Определение языка речи (≈103 МБ)"
+    override val engines = setOf(RecognizerEngine.EMBEDDED)
+
+    override suspend fun check(): CheckResult = withContext(Dispatchers.Default) {
+        if (!LanguageIdModel.present(context)) return@withContext CheckResult(PackState.MISSING)
+        try {
+            com.k2fsa.sherpa.onnx.SpokenLanguageIdentification(config = LanguageIdModel.config(context)).release()
+            CheckResult(PackState.READY)
+        } catch (e: Throwable) {
+            LanguageIdModel.dir(context).deleteRecursively()
+            CheckResult(PackState.FAILED, "Модель не загрузилась: ${e.message}")
+        }
+    }
+
+    override suspend fun download(): CheckResult {
+        downloadFiles(LanguageIdModel.dir(context), LanguageIdModel.FILES, LanguageIdModel::url)
+        return check()
     }
 }

@@ -316,4 +316,12 @@ class SessionControllerTest {
         assertEquals(1, r.speaker.spoken.size)
         assertEquals(-0.2f, r.log.utterances().single()["confidence"])
     }
+
+    @Test fun phraseInAnotherLanguageIsLoggedAndNeverTranslated() = runTest {
+        val r = Rig(this); r.controller.start(); runCurrent()
+        r.recognizer.send(RecognitionEvent.Ignored("ז'יקוטה", "language:ru", -0.3f)); runCurrent()
+        assertTrue(r.ui.items.isEmpty()); assertTrue(r.speaker.spoken.isEmpty())
+        val line = r.log.utterances().single()
+        assertEquals("language:ru", line["failure"]); assertEquals(true, line["dropped"])
+    }
 }

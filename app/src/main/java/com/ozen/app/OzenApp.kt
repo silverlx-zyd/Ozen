@@ -49,7 +49,7 @@ class OzenApp : Application() {
         logFile = File(filesDir, "session-log.jsonl")
         readiness = Readiness(listOf(
             SystemRecognizerSource(this), MlKitSource(), RussianVoiceSource(this),
-        ) + EmbeddedModelSource(this))
+        ) + EmbeddedModelSource(this) + com.ozen.app.asr.embedded.LanguageIdSource(this))
         val outputs = AndroidOutputMonitor(this)
         val system = SystemRecognizer(this)
         val embedded = EmbeddedRecognizer(this)

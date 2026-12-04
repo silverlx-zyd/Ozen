@@ -209,6 +209,8 @@ class SessionController(
                     when (event) {
                         is RecognitionEvent.Partial -> if (micOpen) _ui.update { it.copy(partial = event.text) }
                         is RecognitionEvent.Final -> if (micOpen) onFinal(event)
+                        is RecognitionEvent.Ignored -> if (micOpen) log.append(mapOf("type" to "utterance", "hebrew" to event.text,
+                            "dropped" to true, "failure" to event.reason, "confidence" to event.confidence, "final" to now()))
                         is RecognitionEvent.Error -> if (!event.recoverable) fatal = event else throw StopRecognition
                     }
                     if (fatal != null) throw StopRecognition
