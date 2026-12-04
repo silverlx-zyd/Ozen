@@ -168,7 +168,7 @@ Owns CAP-5, CAP-6 (README). Large Russian text, smaller right-to-left Hebrew, sp
 ## Deferred decisions and risks
 | ID | Decision or question | Settled by | Needed when |
 |---|---|---|---|
-| **OQ-1 — Is E04 required?** | Does the on-device recognizer support Hebrew offline on the father's A56? | The user, from the E01 check screen on the phone | End of E01 |
+| **OQ-1 — Is E04 required?** | Does the on-device recognizer support Hebrew offline on the father's A56? | **Answered 2026-12-04 by the user from the check screen: NO. E04 is required.** | End of E01 |
 | **OQ-2 — Battery limit** | Max battery drain per hour of listening | The user, after the first 60-min test | During E02 |
 | **OQ-3 — Bluetooth profile** | A2DP media vs HFP for the Phonak aids; latency and mic side-effects | Winston (architecture), then E03 | Before E03 |
 
