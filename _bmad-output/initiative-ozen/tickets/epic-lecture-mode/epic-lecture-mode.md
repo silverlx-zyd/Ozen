@@ -77,4 +77,4 @@ The father listens to a lecture for 60+ minutes with no touch, and Russian speec
 
 - Decision: 2026-12-04 — no epic PRD; personal stakes and the parent PRD and architecture settle the behavior.
 - Open question: Battery drain limit per hour (PRD OQ-2); the user sets it after the first 60-min run.
-- Assumption: "90 % of Utterances" is the lag pass rule for a lecture run; confirm with the user.
+- Decision: 2026-12-04 — "lag ≤ 5 s on at least 90 % of Utterances" is the starting pass rule for a lecture run; revisit after the first tests.

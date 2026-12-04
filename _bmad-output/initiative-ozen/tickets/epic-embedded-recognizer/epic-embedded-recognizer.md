@@ -8,7 +8,7 @@ invariants: [INV-1, INV-2]
 sources: [_bmad-output/initiative-ozen/initiative-ozen.md, _bmad-output/initiative-ozen/prd-ozen/prd-ozen.md]
 companions: [_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md]
 after: []
-refined: false
+refined: true
 risk: high
 ---
 
@@ -46,13 +46,15 @@ The father's lectures and doctor visits work offline on the embedded engine, wit
 - **E04-REQ-07 — Model check:** The check screen shall show the embedded model as a Model pack item with its state.
 - **E04-REQ-08 — Corrupt model:** IF the embedded model fails to load, THEN Ozen shall mark the item failed and offer Retry.
 - **E04-REQ-09 (OKR-3) — Endurance:** WHILE the embedded engine is active, Ozen shall run a 60-min Session with no touch.
+- **E04-REQ-10 — Auto engine:** IF the check screen reports no offline he-IL support, THEN Ozen shall make the embedded engine active.
+- **E04-REQ-11 — Manual engine:** The Settings screen shall let the user switch the Recognizer engine between system and embedded.
 
 ## Story Coverage Matrix
 
 | Story | Chunky Vertical Slice | Requirements Covered | Binding Invariants | OKRs Moved |
 | --- | --- | --- | --- | --- |
 | **S1** | Spike: pick the embedded Hebrew model by measurement | E04-REQ-01..03 | INV-1 | OKR-1, OKR-2 |
-| **S2** | Lectures and doctor visits run on the embedded engine | E04-REQ-04..09 | INV-1, INV-2 | OKR-1, OKR-2, OKR-3 |
+| **S2** | Lectures and doctor visits run on the embedded engine | E04-REQ-04..11 | INV-1, INV-2 | OKR-1, OKR-2, OKR-3 |
 
 ## Done when
 
@@ -77,4 +79,4 @@ The father's lectures and doctor visits work offline on the embedded engine, wit
 
 - Decision: 2026-12-04 — no epic PRD; personal stakes and the parent PRD and architecture settle the behavior.
 - Waits on epic-walking-skeleton because: its story 1 answers PRD OQ-1. If Hebrew works offline on the A56, this epic is dropped or parked.
-- Open question: How is the Recognizer engine chosen — automatically from the Hebrew check result, a manual setting, or both? Owner: the user.
+- Decision: 2026-12-04 — the user chose both: Ozen switches to the embedded engine automatically when the Hebrew check fails, and Settings offers a manual switch.

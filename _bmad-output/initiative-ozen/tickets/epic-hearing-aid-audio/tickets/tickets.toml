@@ -4,9 +4,9 @@
 id = 1
 type = "story"
 title = "Russian speech reaches the hearing aids and the screen names them"
-description = "Speech plays as media audio over Bluetooth to the paired hearing aids, the screen shows the current output device, and a disconnect falls back to the phone speaker. The user tests with the real Phonak hearing aids."
-verify = "With the hearing aids paired, Russian plays in them, the screen shows their name, and switching Bluetooth off moves output to the phone speaker without stopping."
-covers = ["E03-REQ-01", "E03-REQ-02", "E03-REQ-03", "E03-REQ-04", "E03-REQ-05", "E03-REQ-06", "E03-REQ-07"]
+description = "Speech plays as media audio over Bluetooth to the paired hearing aids, the screen shows the current output device, and a disconnect pauses and asks the user. The user tests with the real Phonak hearing aids."
+verify = "With the hearing aids paired, Russian plays in them and the screen shows their name; switching Bluetooth off pauses the Session and shows the continue-or-stop alert."
+covers = ["E03-REQ-01", "E03-REQ-02", "E03-REQ-03", "E03-REQ-04", "E03-REQ-05", "E03-REQ-06", "E03-REQ-07", "E03-REQ-10", "E03-REQ-11", "E03-REQ-12"]
 okrs = ["OKR-1"]
 context = ["_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md"]
 after = ["epic-walking-skeleton"]

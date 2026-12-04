@@ -39,7 +39,10 @@ The father hears Russian in his hearing aids and sees their name on screen, and 
 - **E03-REQ-03 — Phone mic:** Ozen shall capture speech from the phone's built-in microphone.
 - **E03-REQ-04 — Output shown:** The screen shall show the current Output device: the Bluetooth device name, or "phone speaker".
 - **E03-REQ-05 — Output change:** WHEN the Output device changes during a Session, the screen shall show the new Output device.
-- **E03-REQ-06 — Disconnect:** IF the hearing aids disconnect during a Session, THEN Ozen shall continue the Session on the phone speaker.
+- **E03-REQ-06 — Disconnect pause:** IF the hearing aids disconnect during a Session, THEN Ozen shall pause listening and speech.
+- **E03-REQ-10 — Disconnect alert:** WHEN Ozen pauses for a hearing-aid disconnect, Ozen shall show a Russian alert asking to continue on the phone speaker or stop.
+- **E03-REQ-11 — Continue on speaker:** WHEN the user chooses to continue, Ozen shall resume the Session on the phone speaker.
+- **E03-REQ-12 — Reconnect:** IF the hearing aids reconnect while the alert shows, THEN Ozen shall close the alert and resume the Session on the hearing aids.
 - **E03-REQ-07 (OKR-1) — Device in log:** WHEN an Utterance completes, the SessionLog shall record the Output device used.
 - **E03-REQ-08 — Mic gate:** WHILE the Output device is the phone speaker, Ozen shall stop microphone capture from TTS start until TTS end.
 - **E03-REQ-09 — Mic resume:** WHEN TTS ends on the phone speaker, Ozen shall resume microphone capture.
@@ -48,7 +51,7 @@ The father hears Russian in his hearing aids and sees their name on screen, and 
 
 | Story | Chunky Vertical Slice | Requirements Covered | Binding Invariants | OKRs Moved |
 | --- | --- | --- | --- | --- |
-| **S1** | Russian speech reaches the paired hearing aids and the screen names them | E03-REQ-01..07 | — | OKR-1 |
+| **S1** | Russian speech reaches the paired hearing aids and the screen names them | E03-REQ-01..07, E03-REQ-10..12 | — | OKR-1 |
 | **S2** | On the phone speaker, Ozen never translates itself | E03-REQ-08..09 | INV-4 | — |
 
 ## Done when
@@ -72,4 +75,4 @@ The father hears Russian in his hearing aids and sees their name on screen, and 
 ## Notes
 
 - Decision: 2026-12-04 — no epic PRD; personal stakes and the parent PRD and architecture settle the behavior.
-- Assumption: When the hearing aids disconnect, the Session continues on the phone speaker (E03-REQ-06); confirm with the user.
+- Decision: 2026-12-04 — when the hearing aids disconnect, Ozen pauses, alerts, and waits for the user's answer (continue on the phone speaker or stop).

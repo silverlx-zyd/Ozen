@@ -75,6 +75,6 @@ The father runs a doctor visit with Ozen without help, and the user can set up a
 ## Notes
 
 - Decision: 2026-12-04 — no epic PRD or UX document; personal stakes, one simple screen.
-- Assumption: Russian text at least 28 sp and Hebrew at least 18 sp at default font scale; confirm with the user.
-- Assumption: Start/Stop is one large toggle button; Clear and Settings are secondary buttons; confirm with the user.
-- Assumption: speech-speed control is a slider from 0.5× to 1.5× (default 1.0×); confirm with the user.
+- Decision: 2026-12-04 — Russian text at least 28 sp and Hebrew at least 18 sp at default font scale.
+- Decision: 2026-12-04 — Start/Stop is one large toggle button; Clear and Settings are secondary buttons.
+- Decision: 2026-12-04 — speech-speed control is a slider from 0.5× to 1.5×, default 1.0×.

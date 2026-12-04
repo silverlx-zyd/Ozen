@@ -59,4 +59,4 @@ Verify: In a doctor-visit role-play the father starts, listens, clears and stops
 
 ## Notes
 
-- Layout defaults (font sizes, button style, slider range) are Assumption lines in the epic's Notes; the builder follows them once confirmed.
+- Decision: 2026-12-04 — layout defaults confirmed by the user: Russian ≥ 28 sp, Hebrew ≥ 18 sp; one large Start/Stop toggle, Clear and Settings secondary; speed slider 0.5×–1.5×, default 1.0×.
