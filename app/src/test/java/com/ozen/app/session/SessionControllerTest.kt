@@ -77,7 +77,7 @@ class SessionControllerTest {
         val controller = SessionController(
             scope = scope.backgroundScope as CoroutineScope,
             recognizer = { recognizer }, translator = translator, speaker = speaker, outputs = outputs,
-            log = log, speechRate = { 1.0f }, now = { scope.currentTime }, restartDelayMs = 100, disconnectDebounceMs = debounce,
+            log = log, speechRate = { 1.0f }, now = { scope.currentTime }, restartDelayMs = 100, disconnectDebounceMs = debounce, minConfidence = -0.9f,
         )
         val state get() = controller.ui.value.state
         val ui get() = controller.ui.value
@@ -299,5 +299,21 @@ class SessionControllerTest {
         assertFalse(r.ui.disconnectAlert)
         advanceTimeBy(1000); runCurrent()
         assertTrue(r.ui.disconnectAlert)
+    }
+
+    @Test fun lowConfidencePhraseIsNotTranslatedAndIsLogged() = runTest {
+        val r = Rig(this); r.controller.start(); runCurrent()
+        r.recognizer.send(RecognitionEvent.Final("ז'יקוטה", currentTime, -2.4f)); runCurrent()
+        assertTrue(r.ui.items.isEmpty()); assertTrue(r.speaker.spoken.isEmpty())
+        val line = r.log.utterances().single()
+        assertEquals("low-confidence", line["failure"]); assertEquals(-2.4f, line["confidence"])
+    }
+
+    @Test fun confidentPhraseIsTranslatedAndConfidenceLogged() = runTest {
+        val r = Rig(this); r.controller.start(); runCurrent()
+        r.recognizer.send(RecognitionEvent.Final("שלום", currentTime, -0.2f)); runCurrent()
+        advanceTimeBy(1100); runCurrent()
+        assertEquals(1, r.speaker.spoken.size)
+        assertEquals(-0.2f, r.log.utterances().single()["confidence"])
     }
 }

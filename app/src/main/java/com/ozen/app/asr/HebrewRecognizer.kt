@@ -4,7 +4,8 @@ import kotlinx.coroutines.flow.Flow
 
 sealed interface RecognitionEvent {
     data class Partial(val text: String) : RecognitionEvent
-    data class Final(val text: String, val endedAtMs: Long) : RecognitionEvent
+    /** [confidence] is the mean token log-probability when the engine reports one (closer to 0 is surer). */
+    data class Final(val text: String, val endedAtMs: Long, val confidence: Float? = null) : RecognitionEvent
     data class Error(val code: Int, val recoverable: Boolean, val message: String = "") : RecognitionEvent
 }
 

@@ -35,6 +35,8 @@ data class SessionUi(
     val disconnectAlert: Boolean = false,
 )
 
+const val DEFAULT_MIN_CONFIDENCE = -0.9f
+
 /** User-facing Russian texts of the controller; kept here so JVM tests need no Android resources. */
 object Texts {
     const val TRANSLATION_FAILED = "Не удалось перевести фразу"
@@ -57,6 +59,8 @@ class SessionController(
     private val now: () -> Long,
     private val restartDelayMs: Long = 300,
     private val disconnectDebounceMs: Long = 1500,
+    /** Phrases the engine is less sure about than this are not translated; a starting value, tuned from the log. */
+    private val minConfidence: Float = DEFAULT_MIN_CONFIDENCE,
 ) {
     private val _ui = MutableStateFlow(SessionUi(output = outputs.value))
     val ui: StateFlow<SessionUi> = _ui.asStateFlow()
@@ -235,7 +239,15 @@ class SessionController(
     private fun onFinal(event: RecognitionEvent.Final) {
         val text = event.text.trim()
         if (text.isEmpty()) return // empty ASR results are dropped (spine, AI boundaries)
+        val confidence = event.confidence
+        if (confidence != null && confidence < minConfidence) {
+            // Low-confidence results are dropped, not translated (spine, AI boundaries): often speech in another language.
+            log.append(mapOf("type" to "utterance", "hebrew" to text, "dropped" to true, "failure" to "low-confidence",
+                "confidence" to confidence, "final" to now()))
+            return
+        }
         val item = TranslationItem(id = nextId++, hebrew = text)
+        confidences[item.id] = confidence
         val finalAt = now()
         _ui.update { it.copy(items = it.items + item, partial = "") }
         val mine = sessionId
@@ -271,6 +283,7 @@ class SessionController(
 
     private data class Timing(val speechEnd: Long, val finalAt: Long, val translatedAt: Long)
     private val pending = HashMap<Int, Timing>()
+    private val confidences = HashMap<Int, Float?>()
     private val wake = MutableStateFlow(0)
 
     private suspend fun speechLoop() {
@@ -321,6 +334,7 @@ class SessionController(
         "ttsStart" to ttsStart, "ttsEnd" to ttsEnd,
         "lagMs" to if (speechEnd != null && ttsStart != null) ttsStart - speechEnd else null,
         "device" to deviceName(_ui.value.output), "dropped" to dropped, "failure" to failure,
+        "confidence" to confidences[item.id],
     )
 
     private fun deviceName(d: OutputDevice) = when (d) {

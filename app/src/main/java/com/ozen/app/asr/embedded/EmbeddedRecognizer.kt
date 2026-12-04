@@ -47,14 +47,18 @@ class EmbeddedRecognizer(private val context: Context) : HebrewRecognizer {
                 if (n <= 0) { send(RecognitionEvent.Error(-3, true, "ошибка чтения микрофона")); return@channelFlow }
                 stream.acceptWaveform(FloatArray(n) { shorts[it] / 32768f }, SAMPLE_RATE)
                 while (recognizer.isReady(stream)) recognizer.decode(stream)
-                val text = recognizer.getResult(stream).text.trim()
+                val result = recognizer.getResult(stream)
+                val text = result.text.trim()
                 if (text != lastText) {
                     lastText = text
                     lastActive = SystemClock.elapsedRealtime()
                     if (text.isNotEmpty()) send(RecognitionEvent.Partial(text))
                 }
                 if (recognizer.isEndpoint(stream)) {
-                    if (text.isNotEmpty()) send(RecognitionEvent.Final(text, lastActive))
+                    if (text.isNotEmpty()) {
+                        val conf = result.ysProbs.takeIf { it.isNotEmpty() }?.average()?.toFloat()
+                        send(RecognitionEvent.Final(text, lastActive, conf))
+                    }
                     recognizer.reset(stream)
                     lastText = ""
                 }
