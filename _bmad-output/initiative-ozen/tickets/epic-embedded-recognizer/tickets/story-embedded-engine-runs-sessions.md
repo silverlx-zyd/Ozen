@@ -8,7 +8,7 @@ okrs: [OKR-1, OKR-2, OKR-3]
 invariants: [INV-1, INV-2]
 context: [_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md]
 after: [1, epic-lecture-mode]
-refined: false
+refined: true
 hitl: true
 risk: high
 ---

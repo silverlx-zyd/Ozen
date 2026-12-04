@@ -8,7 +8,7 @@ okrs: [OKR-1, OKR-2]
 invariants: [INV-1, INV-2, INV-3, INV-5]
 context: [_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md]
 after: [1]
-refined: false
+refined: true
 hitl: false
 risk: high
 ---

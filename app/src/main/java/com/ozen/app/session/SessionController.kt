@@ -1,0 +1,304 @@
+package com.ozen.app.session
+
+import com.ozen.app.asr.HebrewRecognizer
+import com.ozen.app.asr.RecognitionEvent
+import com.ozen.app.audio.OutputDevice
+import com.ozen.app.log.SessionLog
+import com.ozen.app.speech.Speaker
+import com.ozen.app.translate.Translator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class ItemStatus { TRANSLATING, QUEUED, SPOKEN, DROPPED, FAILED }
+
+data class TranslationItem(
+    val id: Int,
+    val hebrew: String,
+    val russian: String? = null,
+    val status: ItemStatus = ItemStatus.TRANSLATING,
+)
+
+data class SessionUi(
+    val state: SessionState = SessionState.IDLE,
+    val items: List<TranslationItem> = emptyList(),
+    val partial: String = "",
+    val output: OutputDevice = OutputDevice.Speaker,
+    val message: String? = null,
+    val disconnectAlert: Boolean = false,
+)
+
+/** User-facing Russian texts of the controller; kept here so JVM tests need no Android resources. */
+object Texts {
+    const val TRANSLATION_FAILED = "Не удалось перевести фразу"
+    const val SPEECH_FAILED = "Не удалось озвучить перевод"
+    const val RECOGNITION_FAILED = "Распознавание остановлено из-за ошибки"
+}
+
+/**
+ * The only owner of [SessionState] (AD-5). Engines report events; this class decides state,
+ * the mic gate (INV-4), the speech backlog (AD-6), hearing-aid disconnect handling and logging.
+ */
+class SessionController(
+    private val scope: CoroutineScope,
+    private val recognizer: () -> HebrewRecognizer,
+    private val translator: Translator,
+    private val speaker: Speaker,
+    private val outputs: StateFlow<OutputDevice>,
+    private val log: SessionLog,
+    private val speechRate: () -> Float,
+    private val now: () -> Long,
+    private val restartDelayMs: Long = 300,
+) {
+    private val _ui = MutableStateFlow(SessionUi(output = outputs.value))
+    val ui: StateFlow<SessionUi> = _ui.asStateFlow()
+
+    private var active = false
+    private var micOpen = true
+    private var recognitionJob: Job? = null
+    private var speechJob: Job? = null
+    private var outputJob: Job? = null
+    private var nextId = 1
+    private val queue = ArrayDeque<TranslationItem>()
+    private var sawBluetooth = false
+    private var sessionStart = 0L
+    private var touches = 0
+    private var restarts = 0
+
+    fun start() {
+        if (active) return
+        active = true
+        micOpen = true
+        sawBluetooth = outputs.value is OutputDevice.Bluetooth
+        sessionStart = now()
+        touches = 0
+        restarts = 0
+        _ui.update { it.copy(state = SessionState.LISTENING, message = null, disconnectAlert = false, partial = "") }
+        outputJob = scope.launch { outputs.collect { onOutput(it) } }
+        speechJob = scope.launch { speechLoop() }
+        openMic()
+    }
+
+    fun stop() {
+        if (!active) return
+        endSession()
+    }
+
+    /** Clear removes shown Translations; allowed once the Session is stopped or idle. */
+    fun clear() {
+        touch()
+        queue.clear()
+        _ui.update {
+            it.copy(items = emptyList(), partial = "", message = null,
+                state = if (it.state == SessionState.STOPPED) SessionState.IDLE else it.state)
+        }
+    }
+
+    /** The user pressed something during a Session; counted for hands-free measurement. */
+    fun touch() {
+        if (active) touches++
+    }
+
+    fun continueOnSpeaker() {
+        touch()
+        if (!active || !_ui.value.disconnectAlert) return
+        _ui.update { it.copy(disconnectAlert = false) }
+        resume()
+    }
+
+    fun stopFromAlert() {
+        touch()
+        stop()
+    }
+
+    private fun endSession() {
+        active = false
+        recognitionJob?.cancel(); recognitionJob = null
+        speechJob?.cancel(); speechJob = null
+        outputJob?.cancel(); outputJob = null
+        speaker.stop()
+        queue.clear()
+        log.append(mapOf("type" to "session", "start" to sessionStart, "end" to now(),
+            "touches" to touches, "restarts" to restarts))
+        _ui.update { it.copy(state = SessionState.STOPPED, partial = "", disconnectAlert = false,
+            items = it.items.map { i -> if (i.status == ItemStatus.QUEUED) i.copy(status = ItemStatus.DROPPED) else i }) }
+    }
+
+    private fun onOutput(device: OutputDevice) {
+        val wasBluetooth = sawBluetooth
+        _ui.update { it.copy(output = device) }
+        if (device is OutputDevice.Bluetooth) {
+            sawBluetooth = true
+            if (_ui.value.disconnectAlert) { // E03-REQ-12
+                _ui.update { it.copy(disconnectAlert = false) }
+                resume()
+            }
+        } else if (wasBluetooth && !_ui.value.disconnectAlert && _ui.value.state != SessionState.STOPPED) {
+            // E03-REQ-06, E03-REQ-10: hearing aids went away; pause and ask.
+            sawBluetooth = false
+            pause()
+            _ui.update { it.copy(disconnectAlert = true) }
+        }
+    }
+
+    private fun pause() {
+        micOpen = false
+        recognitionJob?.cancel(); recognitionJob = null
+        speechJob?.cancel(); speechJob = null
+        speaker.stop()
+        _ui.update { it.copy(state = SessionState.PAUSED, partial = "") }
+    }
+
+    private fun resume() {
+        micOpen = true
+        _ui.update { it.copy(state = SessionState.LISTENING) }
+        if (speechJob == null) speechJob = scope.launch { speechLoop() }
+        openMic()
+    }
+
+    private fun openMic() {
+        if (!active || recognitionJob != null) return
+        recognitionJob = scope.launch { recognitionLoop() }
+    }
+
+    private fun closeMic() {
+        recognitionJob?.cancel(); recognitionJob = null
+        _ui.update { it.copy(partial = "") }
+    }
+
+    private suspend fun recognitionLoop() {
+        while (active) {
+            var fatal: RecognitionEvent.Error? = null
+            try {
+                recognizer().start().collect { event ->
+                    when (event) {
+                        is RecognitionEvent.Partial -> if (micOpen) _ui.update { it.copy(partial = event.text) }
+                        is RecognitionEvent.Final -> if (micOpen) onFinal(event)
+                        is RecognitionEvent.Error -> if (!event.recoverable) fatal = event
+                    }
+                    if (fatal != null) throw StopRecognition
+                }
+            } catch (_: StopRecognition) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fatal = RecognitionEvent.Error(-1, false, e.message.orEmpty())
+            }
+            fatal?.let { failSession(it); return }
+            restarts++ // E02-REQ-05: recognizer ended or recoverable error
+            delay(restartDelayMs)
+        }
+    }
+
+    private object StopRecognition : RuntimeException() {
+        private fun readResolve(): Any = StopRecognition
+        override fun fillInStackTrace(): Throwable = this
+    }
+
+    private fun failSession(error: RecognitionEvent.Error) {
+        val reason = if (error.message.isNotBlank()) "${Texts.RECOGNITION_FAILED}: ${error.message}" else Texts.RECOGNITION_FAILED
+        endSession()
+        _ui.update { it.copy(message = reason) }
+    }
+
+    private fun onFinal(event: RecognitionEvent.Final) {
+        val text = event.text.trim()
+        if (text.isEmpty()) return // empty ASR results are dropped (spine, AI boundaries)
+        val item = TranslationItem(id = nextId++, hebrew = text)
+        val finalAt = now()
+        _ui.update { it.copy(items = it.items + item, partial = "") }
+        scope.launch { translateAndQueue(item, event.endedAtMs, finalAt) }
+    }
+
+    private suspend fun translateAndQueue(item: TranslationItem, speechEnd: Long, finalAt: Long) {
+        val russian = try {
+            translator.translate(item.hebrew)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            setItem(item.id) { it.copy(status = ItemStatus.FAILED) }
+            _ui.update { it.copy(message = Texts.TRANSLATION_FAILED) }
+            log.append(utteranceLog(item, null, speechEnd, finalAt, null, null, null, false, "translation"))
+            return
+        }
+        if (!active) return
+        val queued = item.copy(russian = russian, status = ItemStatus.QUEUED)
+        setItem(item.id) { queued }
+        pending[item.id] = Timing(speechEnd, finalAt, now())
+        queue.addLast(queued)
+        while (queue.size > 2) { // E02-REQ-09: drop oldest unspoken
+            val dropped = queue.removeFirst()
+            setItem(dropped.id) { it.copy(status = ItemStatus.DROPPED) }
+            val t = pending.remove(dropped.id)
+            log.append(utteranceLog(dropped, dropped.russian, t?.speechEnd, t?.finalAt, t?.translatedAt, null, null, true, null)
+                + mapOf("queueLength" to queue.size + 1))
+        }
+        wake.update { it + 1 }
+    }
+
+    private data class Timing(val speechEnd: Long, val finalAt: Long, val translatedAt: Long)
+    private val pending = HashMap<Int, Timing>()
+    private val wake = MutableStateFlow(0)
+
+    private suspend fun speechLoop() {
+        while (active) {
+            val item = queue.removeFirstOrNull()
+            if (item == null) {
+                val seen = wake.value
+                wake.first { it != seen }
+                continue
+            }
+            val base = speechRate()
+            val rate = if (queue.size > 1) base * 1.3f else base // E02-REQ-08
+            val gate = outputs.value is OutputDevice.Speaker // INV-4
+            if (gate) { micOpen = false; closeMic(); _ui.update { it.copy(state = SessionState.PAUSED) } }
+            else _ui.update { it.copy(state = SessionState.SPEAKING) }
+            var ttsStart: Long? = null
+            var failed = false
+            try {
+                speaker.speak(item.russian.orEmpty(), rate) { ttsStart = now() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed = true
+                _ui.update { it.copy(message = Texts.SPEECH_FAILED) }
+            }
+            val ttsEnd = now()
+            val t = pending.remove(item.id)
+            setItem(item.id) { it.copy(status = if (failed) ItemStatus.FAILED else ItemStatus.SPOKEN) }
+            log.append(utteranceLog(item, item.russian, t?.speechEnd, t?.finalAt, t?.translatedAt, ttsStart, ttsEnd, false,
+                if (failed) "speech" else null))
+            if (!active) return
+            if (gate) { micOpen = true; openMic() } // E03-REQ-09
+            _ui.update { it.copy(state = SessionState.LISTENING) }
+        }
+    }
+
+    private fun utteranceLog(
+        item: TranslationItem, russian: String?, speechEnd: Long?, finalAt: Long?, translatedAt: Long?,
+        ttsStart: Long?, ttsEnd: Long?, dropped: Boolean, failure: String?,
+    ): Map<String, Any?> = mapOf(
+        "type" to "utterance", "id" to item.id, "hebrew" to item.hebrew, "russian" to russian,
+        "speechEnd" to speechEnd, "final" to finalAt, "translated" to translatedAt,
+        "ttsStart" to ttsStart, "ttsEnd" to ttsEnd,
+        "lagMs" to if (speechEnd != null && ttsStart != null) ttsStart - speechEnd else null,
+        "device" to deviceName(_ui.value.output), "dropped" to dropped, "failure" to failure,
+    )
+
+    private fun deviceName(d: OutputDevice) = when (d) {
+        is OutputDevice.Bluetooth -> "bluetooth:${d.name}"
+        OutputDevice.Speaker -> "speaker"
+        OutputDevice.Wired -> "wired"
+        OutputDevice.Other -> "other"
+    }
+
+    private fun setItem(id: Int, f: (TranslationItem) -> TranslationItem) =
+        _ui.update { s -> s.copy(items = s.items.map { if (it.id == id) f(it) else it }) }
+}

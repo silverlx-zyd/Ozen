@@ -8,7 +8,7 @@ okrs: [OKR-4]
 invariants: [INV-5]
 context: [_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md]
 after: [epic-walking-skeleton, "3.1"]
-refined: false
+refined: true
 hitl: true
 risk: medium
 ---

@@ -6,7 +6,7 @@ parent: epic-embedded-recognizer
 covers: [E04-REQ-01, E04-REQ-02, E04-REQ-03]
 context: [_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md]
 after: [epic-walking-skeleton]
-refined: false
+refined: true
 hitl: true
 risk: high
 ---
