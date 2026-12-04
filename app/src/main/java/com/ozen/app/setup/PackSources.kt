@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /** The system recognizer's he-IL pack; its state is also the "Hebrew offline" answer (OQ-1). */
@@ -33,19 +34,21 @@ class SystemRecognizerSource(private val context: Context) : PackSource {
 
     override suspend fun check(): CheckResult = withContext(Dispatchers.Main) {
         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
-            return@withContext CheckResult(PackState.FAILED, "На этом телефоне нет встроенного распознавания речи")
+            return@withContext CheckResult(PackState.FAILED, "Иврит офлайн: НЕТ — на этом телефоне нет встроенного распознавания речи")
         }
         if (Build.VERSION.SDK_INT < 33) {
-            return@withContext CheckResult(PackState.MISSING, "Проверка иврита требует Android 13 или новее")
+            return@withContext CheckResult(PackState.MISSING, "Иврит офлайн: пока нет — проверка требует Android 13 или новее")
         }
         val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         try {
-            val support = suspendCancellableCoroutine { cont ->
-                recognizer.checkRecognitionSupport(recognizerIntent(), context.mainExecutor,
-                    object : RecognitionSupportCallback {
-                        override fun onSupportResult(recognitionSupport: RecognitionSupport) { cont.resume(recognitionSupport) }
-                        override fun onError(error: Int) { cont.resume(null) }
-                    })
+            val support = withTimeoutOrNull(15_000) {
+                suspendCancellableCoroutine<RecognitionSupport?> { cont ->
+                    recognizer.checkRecognitionSupport(recognizerIntent(), context.mainExecutor,
+                        object : RecognitionSupportCallback {
+                            override fun onSupportResult(recognitionSupport: RecognitionSupport) { if (cont.isActive) cont.resume(recognitionSupport) }
+                            override fun onError(error: Int) { if (cont.isActive) cont.resume(null) }
+                        })
+                }
             } ?: return@withContext CheckResult(PackState.FAILED, "Не удалось проверить поддержку иврита")
             classify(support.installedOnDeviceLanguages, support.supportedOnDeviceLanguages)
         } finally {
@@ -54,19 +57,23 @@ class SystemRecognizerSource(private val context: Context) : PackSource {
     }
 
     override suspend fun download(): CheckResult {
-        if (Build.VERSION.SDK_INT >= 33) {
-            withContext(Dispatchers.Main) {
-                val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-                try { recognizer.triggerModelDownload(recognizerIntent()) } finally { recognizer.destroy() }
+        if (Build.VERSION.SDK_INT < 33) return check()
+        // Keep the recognizer alive while the pack downloads; destroying it may cancel the download.
+        val recognizer = withContext(Dispatchers.Main) {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also { it.triggerModelDownload(recognizerIntent()) }
+        }
+        try {
+            var last = check()
+            repeat(60) { // wait up to 2 minutes for the language pack
+                if (last.state == PackState.READY) return last
+                delay(2000)
+                last = check()
             }
+            return if (last.state == PackState.READY) last
+            else CheckResult(PackState.FAILED, "Иврит офлайн: пока нет — языковой пакет не загрузился. Нажмите «Повторить»")
+        } finally {
+            withContext(Dispatchers.Main) { recognizer.destroy() }
         }
-        var last = check()
-        repeat(60) { // wait up to 2 minutes for the language pack
-            if (last.state == PackState.READY) return last
-            delay(2000)
-            last = check()
-        }
-        return last
     }
 
     private fun recognizerIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -119,7 +126,7 @@ class RussianVoiceSource(private val context: Context) : PackSource {
     override val label = "Русский голос (офлайн)"
 
     override suspend fun check(): CheckResult = withContext(Dispatchers.Main) {
-        val tts = suspendCancellableCoroutine { cont ->
+        val tts = suspendCancellableCoroutine<TextToSpeech?> { cont ->
             var created: TextToSpeech? = null
             created = TextToSpeech(context) { status -> cont.resume(if (status == TextToSpeech.SUCCESS) created else null) }
         } ?: return@withContext CheckResult(PackState.FAILED, "Синтезатор речи не запустился")

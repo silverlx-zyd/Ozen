@@ -26,6 +26,7 @@ class SystemRecognizer(private val context: Context) : HebrewRecognizer {
         val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         current = recognizer
         var lastSpeechEnd = 0L
+        var sawSegments = false
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
@@ -39,13 +40,15 @@ class SystemRecognizer(private val context: Context) : HebrewRecognizer {
             }
 
             override fun onSegmentResults(segmentResults: Bundle) {
+                sawSegments = true
                 best(segmentResults)?.let { trySend(RecognitionEvent.Final(it, endTime(lastSpeechEnd))) }
+                lastSpeechEnd = 0L
             }
 
             override fun onEndOfSegmentedSession() { close() }
 
             override fun onResults(results: Bundle?) {
-                if (segmented) { return } // segments were already delivered
+                if (sawSegments) { close(); return } // segments were already delivered
                 best(results)?.let { trySend(RecognitionEvent.Final(it, endTime(lastSpeechEnd))) }
                 close()
             }

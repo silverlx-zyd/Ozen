@@ -8,6 +8,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -63,7 +64,10 @@ class TtsSpeaker(private val context: Context) : Speaker {
             throw IllegalStateException("TTS rejected the text")
         }
         try {
-            done.await()
+            withTimeout(SPEAK_TIMEOUT_MS) { done.await() }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            engine.stop()
+            throw IllegalStateException("TTS timed out")
         } catch (e: kotlinx.coroutines.CancellationException) {
             engine.stop()
             throw e
@@ -80,6 +84,8 @@ class TtsSpeaker(private val context: Context) : Speaker {
     }
 
     companion object {
+        private const val SPEAK_TIMEOUT_MS = 60_000L
+
         fun offlineRussianVoice(engine: TextToSpeech) = engine.voices.orEmpty()
             .filter { it.locale.language == "ru" && !it.isNetworkConnectionRequired }
             .minByOrNull { it.quality * -1 }

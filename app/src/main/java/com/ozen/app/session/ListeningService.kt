@@ -45,6 +45,13 @@ class ListeningService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onDestroy() {
+        // No foreground service means no protected microphone: end the Session with it (AD-2).
+        (application as OzenApp).controller.stop()
+        watcher?.cancel()
+        super.onDestroy()
+    }
+
     private fun finish() {
         watcher?.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)

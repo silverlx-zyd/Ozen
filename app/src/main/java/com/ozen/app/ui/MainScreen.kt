@@ -1,0 +1,145 @@
+package com.ozen.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ozen.app.OzenApp
+import com.ozen.app.R
+import com.ozen.app.audio.OutputDevice
+import com.ozen.app.session.ItemStatus
+import com.ozen.app.session.ListeningService
+import com.ozen.app.session.SessionState
+import com.ozen.app.session.TranslationItem
+import com.ozen.app.setup.MAX_RATE
+import com.ozen.app.setup.MIN_RATE
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/** Russian at least 28 sp, Hebrew at least 18 sp; sp sizes follow the system font scale (E05-REQ-03). */
+val RUSSIAN_TEXT_SIZE = 28.sp
+val HEBREW_TEXT_SIZE = 18.sp
+
+@Composable
+fun MainScreen(app: OzenApp, onStart: () -> Unit, onSettings: () -> Unit) {
+    val ui by app.controller.ui.collectAsStateWithLifecycle()
+    val items by app.readiness.items.collectAsStateWithLifecycle()
+    val rate by app.settings.speechRate.collectAsState(initial = 1.0f)
+    val engine by app.settings.engine.collectAsState(initial = app.engine)
+    val scope = rememberCoroutineScope()
+    val ready = items.isNotEmpty() && app.readiness.isReady(engine)
+    val running = ui.state != SessionState.IDLE && ui.state != SessionState.STOPPED
+    val list = rememberLazyListState()
+
+    // E05-REQ-04: scroll to the newest Translation.
+    LaunchedEffect(ui.items.size, ui.partial) {
+        val last = ui.items.size - 1 + if (ui.partial.isNotEmpty()) 1 else 0
+        if (last >= 0) list.animateScrollToItem(last)
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.output_label, outputName(ui.output)), fontSize = 18.sp)
+            TextButton(onClick = { app.controller.touch(); onSettings() }) { Text(stringResource(R.string.settings), fontSize = 18.sp) }
+        }
+        ui.message?.let {
+            Text(it, color = Color(0xFFB00020), fontSize = 20.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (ui.items.isEmpty() && ui.partial.isEmpty()) {
+                item {
+                    Text(
+                        if (running) stringResource(R.string.listening)
+                        else if (!ready) stringResource(R.string.not_ready) else stringResource(R.string.idle_hint),
+                        fontSize = RUSSIAN_TEXT_SIZE, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(ui.items, key = { it.id }) { TranslationRow(it) }
+            if (ui.partial.isNotEmpty()) item { HebrewText(ui.partial, Color.Gray) }
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Text(stringResource(R.string.speed, String.format(Locale.US, "%.1f", rate)), fontSize = 18.sp)
+            Slider(value = rate, valueRange = MIN_RATE..MAX_RATE, onValueChange = { scope.launch { app.settings.setSpeechRate(it) } },
+                onValueChangeFinished = { app.controller.touch() })
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = { if (running) ListeningService.stop(app) else onStart() },
+                    enabled = running || ready,
+                    modifier = Modifier.weight(2f).heightIn(min = 72.dp),
+                ) { Text(stringResource(if (running) R.string.stop else R.string.start), fontSize = 28.sp) }
+                OutlinedButton(
+                    onClick = { app.controller.clear() },
+                    modifier = Modifier.weight(1f).heightIn(min = 72.dp),
+                ) { Text(stringResource(R.string.clear), fontSize = 20.sp) }
+            }
+        }
+    }
+
+    if (ui.disconnectAlert) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.disconnect_title), fontSize = 24.sp) },
+            text = { Text(stringResource(R.string.disconnect_text), fontSize = 20.sp) },
+            confirmButton = { Button(onClick = { app.controller.continueOnSpeaker() }) { Text(stringResource(R.string.continue_on_speaker)) } },
+            dismissButton = { TextButton(onClick = { app.controller.stopFromAlert() }) { Text(stringResource(R.string.stop)) } },
+        )
+    }
+}
+
+@Composable
+private fun TranslationRow(item: TranslationItem) {
+    Column(Modifier.fillMaxWidth()) {
+        val russian = item.russian
+        if (russian != null) {
+            Text(russian, fontSize = RUSSIAN_TEXT_SIZE, lineHeight = 36.sp,
+                color = if (item.status == ItemStatus.DROPPED) Color.Gray else MaterialTheme.colorScheme.onSurface)
+        }
+        HebrewText(item.hebrew, if (item.status == ItemStatus.FAILED) Color(0xFFB00020) else Color.Gray)
+    }
+}
+
+/** Hebrew original, smaller, right to left (E05-REQ-02). */
+@Composable
+private fun HebrewText(text: String, color: Color) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Text(text, fontSize = HEBREW_TEXT_SIZE, color = color, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+fun outputName(device: OutputDevice): String = when (device) {
+    is OutputDevice.Bluetooth -> device.name
+    OutputDevice.Speaker -> stringResource(R.string.output_speaker)
+    OutputDevice.Wired -> stringResource(R.string.output_wired)
+    OutputDevice.Other -> stringResource(R.string.output_other)
+}

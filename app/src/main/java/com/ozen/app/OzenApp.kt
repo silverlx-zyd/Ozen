@@ -5,8 +5,8 @@ import android.os.SystemClock
 import com.ozen.app.asr.HebrewRecognizer
 import com.ozen.app.asr.RecognizerEngine
 import com.ozen.app.asr.SystemRecognizer
-import com.ozen.app.asr.embeddedRecognizer
-import com.ozen.app.asr.embeddedSources
+import com.ozen.app.asr.embedded.EmbeddedModelSource
+import com.ozen.app.asr.embedded.EmbeddedRecognizer
 import com.ozen.app.audio.AndroidOutputMonitor
 import com.ozen.app.log.FileSessionLog
 import com.ozen.app.session.SessionController
@@ -22,6 +22,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -48,12 +49,13 @@ class OzenApp : Application() {
         logFile = File(filesDir, "session-log.jsonl")
         readiness = Readiness(listOf(
             SystemRecognizerSource(this), MlKitSource(), RussianVoiceSource(this),
-        ) + embeddedSources(this))
+        ) + EmbeddedModelSource(this))
         val outputs = AndroidOutputMonitor(this)
         val system = SystemRecognizer(this)
+        val embedded = EmbeddedRecognizer(this)
         controller = SessionController(
             scope = appScope,
-            recognizer = { recognizerFor(engine, system) },
+            recognizer = { recognizerFor(engine, system, embedded) },
             translator = MlKitTranslator(),
             speaker = TtsSpeaker(this),
             outputs = outputs.device,
@@ -61,12 +63,28 @@ class OzenApp : Application() {
             speechRate = { speechRate },
             now = { SystemClock.elapsedRealtime() },
         )
-        appScope.launch { readiness.refresh() }
+        appScope.launch { refreshReadiness() }
     }
 
-    private fun recognizerFor(engine: RecognizerEngine, system: HebrewRecognizer): HebrewRecognizer =
+    suspend fun refreshReadiness() {
+        readiness.refresh()
+        autoSelectEngine()
+    }
+
+    suspend fun prepare() {
+        readiness.prepare(engine)
+        autoSelectEngine()
+    }
+
+    private suspend fun autoSelectEngine() {
+        val hebrew = readiness.items.value.firstOrNull { it.id == "system-he" }?.state
+        val next = com.ozen.app.setup.engineAfterCheck(engine, hebrew, settings.engineChosenManually.first())
+        if (next != engine) settings.setEngine(next, manual = false)
+    }
+
+    private fun recognizerFor(engine: RecognizerEngine, system: HebrewRecognizer, embedded: HebrewRecognizer): HebrewRecognizer =
         when (engine) {
             RecognizerEngine.SYSTEM -> system
-            RecognizerEngine.EMBEDDED -> embeddedRecognizer(this)
+            RecognizerEngine.EMBEDDED -> embedded
         }
 }

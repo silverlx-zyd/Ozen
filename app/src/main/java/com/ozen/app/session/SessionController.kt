@@ -56,6 +56,7 @@ class SessionController(
     private val speechRate: () -> Float,
     private val now: () -> Long,
     private val restartDelayMs: Long = 300,
+    private val disconnectDebounceMs: Long = 1500,
 ) {
     private val _ui = MutableStateFlow(SessionUi(output = outputs.value))
     val ui: StateFlow<SessionUi> = _ui.asStateFlow()
@@ -71,11 +72,16 @@ class SessionController(
     private var sessionStart = 0L
     private var touches = 0
     private var restarts = 0
+    private var sessionId = 0
+    private var micGatedBySpeech = false
+    private var disconnectJob: Job? = null
 
     fun start() {
         if (active) return
         active = true
+        sessionId++
         micOpen = true
+        micGatedBySpeech = false
         sawBluetooth = outputs.value is OutputDevice.Bluetooth
         sessionStart = now()
         touches = 0
@@ -124,31 +130,49 @@ class SessionController(
         speechJob?.cancel(); speechJob = null
         outputJob?.cancel(); outputJob = null
         speaker.stop()
+        disconnectJob?.cancel(); disconnectJob = null
+        pending.clear()
         queue.clear()
         log.append(mapOf("type" to "session", "start" to sessionStart, "end" to now(),
             "touches" to touches, "restarts" to restarts))
         _ui.update { it.copy(state = SessionState.STOPPED, partial = "", disconnectAlert = false,
-            items = it.items.map { i -> if (i.status == ItemStatus.QUEUED) i.copy(status = ItemStatus.DROPPED) else i }) }
+            items = it.items.map { i -> if (i.status == ItemStatus.QUEUED || i.status == ItemStatus.TRANSLATING) i.copy(status = ItemStatus.DROPPED) else i }) }
     }
 
     private fun onOutput(device: OutputDevice) {
-        val wasBluetooth = sawBluetooth
         _ui.update { it.copy(output = device) }
         if (device is OutputDevice.Bluetooth) {
+            disconnectJob?.cancel(); disconnectJob = null
             sawBluetooth = true
             if (_ui.value.disconnectAlert) { // E03-REQ-12
                 _ui.update { it.copy(disconnectAlert = false) }
                 resume()
             }
-        } else if (wasBluetooth && !_ui.value.disconnectAlert && _ui.value.state != SessionState.STOPPED) {
-            // E03-REQ-06, E03-REQ-10: hearing aids went away; pause and ask.
-            sawBluetooth = false
-            pause()
-            _ui.update { it.copy(disconnectAlert = true) }
+            return
+        }
+        // INV-4: the output moved to the phone speaker while Russian is playing; close the mic now.
+        if (gatesMic(device) && _ui.value.state == SessionState.SPEAKING && micOpen) {
+            micGatedBySpeech = true; micOpen = false; closeMic()
+            _ui.update { it.copy(state = SessionState.PAUSED) }
+        }
+        if (sawBluetooth && !_ui.value.disconnectAlert && active && disconnectJob == null) {
+            // E03-REQ-06, E03-REQ-10: hearing aids went away. Wait briefly: routes flicker during reconnects.
+            disconnectJob = scope.launch {
+                delay(disconnectDebounceMs)
+                disconnectJob = null
+                if (active && outputs.value !is OutputDevice.Bluetooth) {
+                    sawBluetooth = false
+                    pause()
+                    _ui.update { it.copy(disconnectAlert = true) }
+                }
+            }
         }
     }
 
+    private fun gatesMic(device: OutputDevice) = device is OutputDevice.Speaker || device is OutputDevice.Other
+
     private fun pause() {
+        micGatedBySpeech = false
         micOpen = false
         recognitionJob?.cancel(); recognitionJob = null
         speechJob?.cancel(); speechJob = null
@@ -181,7 +205,7 @@ class SessionController(
                     when (event) {
                         is RecognitionEvent.Partial -> if (micOpen) _ui.update { it.copy(partial = event.text) }
                         is RecognitionEvent.Final -> if (micOpen) onFinal(event)
-                        is RecognitionEvent.Error -> if (!event.recoverable) fatal = event
+                        is RecognitionEvent.Error -> if (!event.recoverable) fatal = event else throw StopRecognition
                     }
                     if (fatal != null) throw StopRecognition
                 }
@@ -214,21 +238,23 @@ class SessionController(
         val item = TranslationItem(id = nextId++, hebrew = text)
         val finalAt = now()
         _ui.update { it.copy(items = it.items + item, partial = "") }
-        scope.launch { translateAndQueue(item, event.endedAtMs, finalAt) }
+        val mine = sessionId
+        scope.launch { translateAndQueue(item, event.endedAtMs, finalAt, mine) }
     }
 
-    private suspend fun translateAndQueue(item: TranslationItem, speechEnd: Long, finalAt: Long) {
+    private suspend fun translateAndQueue(item: TranslationItem, speechEnd: Long, finalAt: Long, mine: Int) {
         val russian = try {
             translator.translate(item.hebrew)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (mine != sessionId) return
             setItem(item.id) { it.copy(status = ItemStatus.FAILED) }
             _ui.update { it.copy(message = Texts.TRANSLATION_FAILED) }
             log.append(utteranceLog(item, null, speechEnd, finalAt, null, null, null, false, "translation"))
             return
         }
-        if (!active) return
+        if (!active || mine != sessionId) return
         val queued = item.copy(russian = russian, status = ItemStatus.QUEUED)
         setItem(item.id) { queued }
         pending[item.id] = Timing(speechEnd, finalAt, now())
@@ -249,6 +275,7 @@ class SessionController(
 
     private suspend fun speechLoop() {
         while (active) {
+            val waiting = queue.size
             val item = queue.removeFirstOrNull()
             if (item == null) {
                 val seen = wake.value
@@ -256,15 +283,19 @@ class SessionController(
                 continue
             }
             val base = speechRate()
-            val rate = if (queue.size > 1) base * 1.3f else base // E02-REQ-08
-            val gate = outputs.value is OutputDevice.Speaker // INV-4
-            if (gate) { micOpen = false; closeMic(); _ui.update { it.copy(state = SessionState.PAUSED) } }
-            else _ui.update { it.copy(state = SessionState.SPEAKING) }
+            val rate = if (waiting > 1) base * 1.3f else base // E02-REQ-08
+            if (gatesMic(outputs.value)) { // INV-4
+                micGatedBySpeech = true; micOpen = false; closeMic()
+                _ui.update { it.copy(state = SessionState.PAUSED) }
+            } else {
+                _ui.update { it.copy(state = SessionState.SPEAKING) }
+            }
             var ttsStart: Long? = null
             var failed = false
             try {
                 speaker.speak(item.russian.orEmpty(), rate) { ttsStart = now() }
             } catch (e: CancellationException) {
+                if (active) queue.addFirst(item) // paused mid-speech: speak it again on resume
                 throw e
             } catch (e: Exception) {
                 failed = true
@@ -276,7 +307,7 @@ class SessionController(
             log.append(utteranceLog(item, item.russian, t?.speechEnd, t?.finalAt, t?.translatedAt, ttsStart, ttsEnd, false,
                 if (failed) "speech" else null))
             if (!active) return
-            if (gate) { micOpen = true; openMic() } // E03-REQ-09
+            if (micGatedBySpeech) { micGatedBySpeech = false; micOpen = true; openMic() } // E03-REQ-09
             _ui.update { it.copy(state = SessionState.LISTENING) }
         }
     }

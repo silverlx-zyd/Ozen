@@ -1,0 +1,130 @@
+package com.ozen.app.ui
+
+import android.content.Intent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ozen.app.OzenApp
+import com.ozen.app.R
+import com.ozen.app.asr.RecognizerEngine
+import com.ozen.app.setup.ModelPackItem
+import com.ozen.app.setup.PackState
+import kotlinx.coroutines.launch
+
+/** Prepare, the Hebrew check, engine choice and log export behind one Settings button (E05-REQ-10). */
+@Composable
+fun SetupScreen(app: OzenApp, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val items by app.readiness.items.collectAsStateWithLifecycle()
+    val engine by app.settings.engine.collectAsState(initial = app.engine)
+    val scope = rememberCoroutineScope()
+    val preparing = items.any { it.state == PackState.DOWNLOADING }
+
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.setup_title), fontSize = 28.sp)
+            TextButton(onClick = onBack) { Text(stringResource(R.string.back), fontSize = 18.sp) }
+        }
+
+        val hebrew = items.firstOrNull { it.id == "system-he" }
+        if (hebrew != null) {
+            Text(stringResource(R.string.hebrew_check), fontSize = 20.sp)
+            Text(
+                stringResource(when (hebrew.state) {
+                    PackState.READY -> R.string.hebrew_yes
+                    PackState.FAILED -> R.string.hebrew_no
+                    else -> R.string.hebrew_not_yet
+                }),
+                fontSize = 22.sp, color = if (hebrew.state == PackState.READY) Color(0xFF1B7F3B) else Color(0xFFB00020),
+            )
+            if (hebrew.detail.isNotBlank()) Text(hebrew.detail, fontSize = 14.sp, color = Color.Gray)
+        }
+
+        items.filter { engine in it.engines }.forEach { item ->
+            ItemRow(item)
+            if (item.state == PackState.FAILED) {
+                OutlinedButton(onClick = { app.appScope.launch { app.prepare() } }, enabled = !preparing) {
+                    Text(stringResource(R.string.retry), fontSize = 16.sp)
+                }
+            }
+        }
+
+        Button(onClick = { app.appScope.launch { app.prepare() } }, enabled = !preparing, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.prepare), fontSize = 20.sp)
+        }
+        OutlinedButton(
+            onClick = { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.open_voice_settings), fontSize = 18.sp) }
+
+        Text(stringResource(R.string.engine_title), fontSize = 20.sp)
+        EngineOption(RecognizerEngine.SYSTEM, R.string.engine_system, engine) { scope.launch { app.settings.setEngine(it, manual = true) } }
+        EngineOption(RecognizerEngine.EMBEDDED, R.string.engine_embedded, engine) { scope.launch { app.settings.setEngine(it, manual = true) } }
+
+        OutlinedButton(onClick = { exportLog(context, app) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.export_log), fontSize = 18.sp)
+        }
+    }
+}
+
+@Composable
+private fun ItemRow(item: ModelPackItem) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(item.label, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            Text(stringResource(stateText(item.state)), fontSize = 18.sp,
+                color = when (item.state) { PackState.READY -> Color(0xFF1B7F3B); PackState.FAILED -> Color(0xFFB00020); else -> Color.Gray })
+        }
+        if (item.detail.isNotBlank()) Text(item.detail, fontSize = 14.sp, color = Color.Gray)
+    }
+}
+
+@Composable
+private fun EngineOption(value: RecognizerEngine, label: Int, selected: RecognizerEngine, onSelect: (RecognizerEngine) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectable(selected == value) { onSelect(value) }, verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = selected == value, onClick = { onSelect(value) })
+        Text(stringResource(label), fontSize = 18.sp)
+    }
+}
+
+private fun stateText(state: PackState) = when (state) {
+    PackState.MISSING -> R.string.state_missing
+    PackState.DOWNLOADING -> R.string.state_downloading
+    PackState.READY -> R.string.state_ready
+    PackState.FAILED -> R.string.state_failed
+}
+
+private fun exportLog(context: android.content.Context, app: OzenApp) {
+    if (!app.logFile.exists()) {
+        android.widget.Toast.makeText(context, R.string.no_log, android.widget.Toast.LENGTH_SHORT).show()
+        return
+    }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", app.logFile)
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}

@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class PackState { MISSING, DOWNLOADING, READY, FAILED }
 
@@ -34,19 +36,35 @@ class Readiness(private val sources: List<PackSource>) {
     })
     val items: StateFlow<List<ModelPackItem>> = _items.asStateFlow()
 
+    private val lock = Mutex()
+
+    /** Re-checks every item; items being downloaded are left alone. */
     suspend fun refresh() {
-        for (source in sources) set(source, runCatchingCheck { source.check() })
+        for (source in sources) {
+            if (stateOf(source.id) == PackState.DOWNLOADING) continue
+            set(source, runCatchingCheck { source.check() })
+        }
     }
 
     /** Downloads every item of [engine] that is not ready yet. Also serves as Retry. */
     suspend fun prepare(engine: RecognizerEngine) {
-        refresh()
-        for (source in sources.filter { engine in it.engines }) {
-            if (stateOf(source.id) == PackState.READY) continue
-            set(source, CheckResult(PackState.DOWNLOADING))
-            set(source, runCatchingCheck { source.download() })
+        if (!lock.tryLock()) return // one Prepare at a time
+        try {
+            refresh()
+            for (source in sources.filter { engine in it.engines }) {
+                if (stateOf(source.id) == PackState.READY) continue
+                set(source, CheckResult(PackState.DOWNLOADING))
+                try {
+                    // The download result is the truth; re-checking would hide a failure reason.
+                    set(source, runCatchingCheck { source.download() })
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    set(source, CheckResult(PackState.MISSING)) // never stay "downloading" after a cancel
+                    throw e
+                }
+            }
+        } finally {
+            lock.unlock()
         }
-        refresh()
     }
 
     /** Start is enabled only when every item of the active engine is ready (E01-REQ-08). */

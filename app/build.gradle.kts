@@ -3,9 +3,30 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// sherpa-onnx native runtime for the embedded recognizer (arm64 only). Fetched at build time so the
+// repository holds no binaries; the Hebrew model is downloaded by Prepare, never bundled (E04-REQ-06).
+val sherpaVersion = "v2.0.3"
+val sherpaDir = layout.buildDirectory.dir("sherpa")
+val downloadSherpa by tasks.registering {
+    val out = sherpaDir
+    outputs.dir(out)
+    doLast {
+        val dir = out.get().asFile
+        val marker = File(dir, "jniLibs/arm64-v8a/libsherpa-onnx-jni.so")
+        if (marker.exists()) return@doLast
+        dir.mkdirs()
+        val archive = File(dir, "android.tar.bz2")
+        uri("https://github.com/k2-fsa/sherpa-onnx/releases/download/$sherpaVersion/sherpa-onnx-$sherpaVersion-android.tar.bz2")
+            .toURL().openStream().use { input -> archive.outputStream().use { input.copyTo(it) } }
+        ProcessBuilder("tar", "xjf", archive.absolutePath, "-C", dir.absolutePath, "--wildcards", "*arm64-v8a*")
+            .inheritIO().start().waitFor().also { check(it == 0) { "tar failed" } }
+        archive.delete()
+    }
+}
+
 android {
     namespace = "com.ozen.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.ozen.app"
@@ -31,12 +52,17 @@ android {
 
     buildFeatures { compose = true }
 
+    sourceSets.getByName("main").jniLibs.directories.add(sherpaDir.get().dir("jniLibs").asFile.absolutePath)
+    defaultConfig.ndk.abiFilters += "arm64-v8a"
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(downloadSherpa) }
 
 dependencies {
     implementation(platform(libs.compose.bom))

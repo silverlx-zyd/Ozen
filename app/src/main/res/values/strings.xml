@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Озен</string>
+    <string name="start">Старт</string>
+    <string name="stop">Стоп</string>
+    <string name="clear">Очистить</string>
+    <string name="settings">Настройки</string>
+    <string name="back">Назад</string>
+    <string name="speed">Скорость речи: %1$s×</string>
+    <string name="output_label">Звук: %1$s</string>
+    <string name="output_speaker">динамик телефона</string>
+    <string name="output_wired">проводные наушники</string>
+    <string name="output_other">другое устройство</string>
+    <string name="not_ready">Сначала откройте «Настройки» и нажмите «Подготовить»</string>
+    <string name="listening">Слушаю…</string>
+    <string name="idle_hint">Нажмите «Старт», чтобы слушать иврит</string>
+    <string name="paused">Пауза</string>
+    <string name="speaking">Говорю…</string>
+    <string name="permission_needed">Нужно разрешение на микрофон</string>
+
+    <string name="setup_title">Подготовка</string>
+    <string name="prepare">Подготовить (нужен интернет)</string>
+    <string name="retry">Повторить</string>
+    <string name="open_voice_settings">Настройки синтеза речи</string>
+    <string name="export_log">Отправить журнал</string>
+    <string name="no_log">Журнала пока нет</string>
+    <string name="state_missing">не загружено</string>
+    <string name="state_downloading">загрузка…</string>
+    <string name="state_ready">готово</string>
+    <string name="state_failed">ошибка</string>
+    <string name="hebrew_check">Проверка иврита</string>
+    <string name="hebrew_yes">Иврит офлайн: ДА</string>
+    <string name="hebrew_no">Иврит офлайн: НЕТ</string>
+    <string name="hebrew_not_yet">Иврит офлайн: пока нет</string>
+    <string name="engine_title">Движок распознавания</string>
+    <string name="engine_system">Встроенный (Android)</string>
+    <string name="engine_embedded">Свой (на устройстве)</string>
+
+    <string name="disconnect_title">Слуховые аппараты отключились</string>
+    <string name="disconnect_text">Продолжить через динамик телефона или остановить?</string>
+    <string name="continue_on_speaker">Продолжить на динамике</string>
+
+    <string name="notification_channel">Прослушивание</string>
+    <string name="notification_title">Озен слушает иврит</string>
+</resources>
