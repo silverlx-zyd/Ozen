@@ -3,7 +3,7 @@ title: "Ozen — Architecture Spine"
 template: arch-spine
 label: "Architecture Spine"
 version: 1.0.0
-status: draft
+status: final
 created: "2026-12-04"
 updated: "2026-12-04"
 sources:
@@ -14,9 +14,20 @@ sources:
 # Ozen — Architecture Spine
 
 ## Table of Contents
+- [Context and inherited invariants](#context-and-inherited-invariants)
+- [Coupling radar](#coupling-radar)
+- [Design paradigm and boundaries](#design-paradigm-and-boundaries)
+- [AI and probabilistic boundaries](#ai-and-probabilistic-boundaries)
+- [Invariants and decisions](#invariants-and-decisions)
+- [Consistency conventions](#consistency-conventions)
+- [Stack](#stack)
+- [Structural seed and operations](#structural-seed-and-operations)
+- [Contract index](#contract-index)
+- [Capability map](#capability-map)
+- [Explicitly deferred decisions](#explicitly-deferred-decisions)
+- [Open questions](#open-questions)
 
 ## Context and inherited invariants
-<!-- open -->
 Greenfield. Builds on the [Initiative PRD](../prd-ozen/prd-ozen.md).
 
 - OKRs: **Lag (OKR-1)** Passable ≤ 5 s / Good ≤ 3 s; **Meaning kept (OKR-2)** 60 % / 80 %; **Hands-free endurance (OKR-3)** 60 / 90 min; **Father uses it (OKR-4)**.
@@ -25,7 +36,6 @@ Greenfield. Builds on the [Initiative PRD](../prd-ozen/prd-ozen.md).
 - Personal app, one user, one phone (Galaxy A56, Android 15+, 8 GB RAM). Sideloaded debug APK.
 
 ## Coupling radar
-<!-- open -->
 Cross-cutting signals from the PRD's saved notes:
 - **Recognizer engine swap** (E01 system, E04 embedded) → one interface, one event stream (AD-3).
 - **Session state** moved by E01 (pipeline), E02 (continuous), E03 (mic gate) → one state machine owner (AD-5).
@@ -34,7 +44,6 @@ Cross-cutting signals from the PRD's saved notes:
 - **Timing log** needed by OKR-1 and OKR-3 across E01/E02 → one local log format (AD-12).
 
 ## Design paradigm and boundaries
-<!-- open -->
 Single-module Android app, single Activity, Jetpack Compose UI, unidirectional data flow. A foreground service owns the speech pipeline; the UI only observes state and sends commands.
 
 ```mermaid
@@ -57,7 +66,6 @@ flowchart TD
 Dependencies point inward to `session`; `asr`, `translate`, `speech`, `audio` know nothing of each other or of the UI. No auth, no tenancy, no backend.
 
 ## AI and probabilistic boundaries
-<!-- open -->
 ASR and MT are probabilistic. Deterministic code (SessionController) owns all state changes, the mic gate (INV-4), and error display (INV-5).
 - Low-confidence or empty ASR results are dropped, not translated.
 - IF translation fails, THEN the UI shows the Hebrew text with a Russian failure note (INV-5); the session continues.
@@ -65,7 +73,6 @@ ASR and MT are probabilistic. Deterministic code (SessionController) owns all st
 - No LLM, no cloud model, no spend.
 
 ## Invariants and decisions
-<!-- open -->
 
 ### AD-1 — Single module, package-per-boundary
 - **Binds:** all
@@ -75,7 +82,7 @@ ASR and MT are probabilistic. Deterministic code (SessionController) owns all st
 ### AD-2 — Pipeline lives in a foreground service
 - **Binds:** E01, E02, E03
 - **Prevents:** mic capture stopping when the screen turns off or the app leaves the foreground (Android 14+ background mic limits), breaking OKR-3.
-- **Rule:** `ListeningService` is a foreground service with type `microphone` and an ongoing notification with a Stop action. The Activity keeps the screen on (`FLAG_KEEP_SCREEN_ON`) while a Session is active.
+- **Rule:** `ListeningService` is a foreground service with type `microphone` and an ongoing notification with a Stop action. The Activity keeps the screen on (`FLAG_KEEP_SCREEN_ON`) while a Session is active. Listening continues with the screen locked or the app in the background (user decision 2026-12-04).
 
 ### AD-3 — One recognizer interface
 - **Binds:** E01, E02, E04
@@ -96,7 +103,8 @@ ASR and MT are probabilistic. Deterministic code (SessionController) owns all st
 ### AD-6 — Speech backlog policy
 - **Binds:** E01, E02
 - **Prevents:** lag growing without bound in lectures, breaking OKR-1.
-- **Rule:** [PENDING USER DECISION — see Open questions]
+- **Rule:** `SessionController` keeps a Speech queue of untranslated-to-audio Translations. IF the queue holds more than 1 waiting item, THEN `Speaker` raises the TTS rate up to 1.3× the user's Speech rate. IF the queue still holds more than 2 waiting items, THEN `SessionController` drops the oldest unspoken items and speaks the newest. The screen shows every Translation, spoken or not.
+- **Why:** chosen by the user 2026-12-04 over "always newest" and "speak everything"; keeps OKR-1 within bounds in lectures.
 
 ### AD-7 — Media audio out, phone mic in
 - **Binds:** E01, E03
@@ -136,7 +144,6 @@ ASR and MT are probabilistic. Deterministic code (SessionController) owns all st
 - **Why:** it is a debug key for a personal sideloaded app; it protects nothing secret.
 
 ## Consistency conventions
-<!-- open -->
 | Concern | Convention |
 |---|---|
 | Package | `com.ozen.app.<boundary>` per AD-1 |
@@ -148,7 +155,6 @@ ASR and MT are probabilistic. Deterministic code (SessionController) owns all st
 | Tests | JVM unit tests for `SessionController` with fake engines; device checks recorded in the story |
 
 ## Stack
-<!-- open -->
 | Name | Version |
 |---|---|
 | Kotlin | 2.4.x (latest 2.4 patch; 2.5.0 shipped 2026-12-02, too new) |
@@ -164,7 +170,6 @@ ASR and MT are probabilistic. Deterministic code (SessionController) owns all st
 Exact patch versions are pinned in `gradle/libs.versions.toml` during E01 after a build passes.
 
 ## Structural seed and operations
-<!-- open -->
 - **Environments:** one — the father's phone. Builds: debug only, from CI artifact or local Android Studio.
 - **Operational envelope:** offline after Prepare; storage ≈ ML Kit models (~30 MB/language) + system language pack + optional embedded model (~100–500 MB).
 - **Pre-ship gates:** E01 check screen on the A56; 60-min TV run for OKR-3; tester scoring for OKR-2.
@@ -188,7 +193,6 @@ erDiagram
 ```
 
 ## Contract index
-<!-- open -->
 | Contract | Status | Owning epic | Canonical path |
 |---|---|---|---|
 | `HebrewRecognizer` + `RecognitionEvent` | Fixed here (AD-3) | E01 | `app/.../asr/HebrewRecognizer.kt` |
@@ -198,7 +202,6 @@ erDiagram
 | Session log line | Fixed here (AD-12) | E01 | `app/.../log/SessionLog.kt` |
 
 ## Capability map
-<!-- open -->
 | Epic | Location | Governing decisions |
 |---|---|---|
 | E01 Walking skeleton | all packages (thin), CI workflow | AD-1, AD-2, AD-3, AD-5, AD-7, AD-9, AD-11, AD-12, AD-13 |
@@ -208,7 +211,6 @@ erDiagram
 | E05 Easy UI + README | `ui`, `README.md` | conventions |
 
 ## Explicitly deferred decisions
-<!-- open -->
 | Deferred | Owner | Revisit when |
 |---|---|---|
 | Exact screen layout, font sizes, controls | E05 | E05 inception |
@@ -218,4 +220,4 @@ erDiagram
 | Whether ML Kit he→ru quality is enough, or an alternative offline MT is needed | user via OKR-2, after E01 | OKR-2 below Passable |
 
 ## Open questions
-<!-- open -->
+None at spine level; see Explicitly deferred decisions.
