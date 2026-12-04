@@ -2,6 +2,7 @@ package com.ozen.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,8 +90,8 @@ fun MainContent(
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.output_label, outputName(ui.output)), fontSize = 18.sp)
-            TextButton(onClick = onSettings) { Text(stringResource(R.string.settings), fontSize = 18.sp) }
+            Text(stringResource(R.string.output_label, outputName(ui.output)), fontSize = 18.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = onSettings) { Text(stringResource(R.string.settings), fontSize = 18.sp, maxLines = 1, softWrap = false) }
         }
         ui.message?.let {
             Text(it, color = Color(0xFFB00020), fontSize = 20.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
@@ -120,7 +121,8 @@ fun MainContent(
                 OutlinedButton(
                     onClick = onClear,
                     modifier = Modifier.weight(2f).heightIn(min = 72.dp),
-                ) { Text(stringResource(R.string.clear), fontSize = 20.sp, maxLines = 1, softWrap = false) }
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) { Text(stringResource(R.string.clear), fontSize = 18.sp, maxLines = 1, softWrap = false) }
             }
         }
     }

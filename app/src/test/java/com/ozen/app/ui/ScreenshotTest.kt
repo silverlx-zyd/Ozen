@@ -48,6 +48,12 @@ class ScreenshotTest {
         MainContent(ui, rate, ready, {}, none, none, none, none, none, none)
     }
 
+    @Test fun mainLargeSystemFont() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.5f)
+        shot("8-main-large-system-font", main(
+            SessionUi(SessionState.LISTENING, phrases.take(2), "", OutputDevice.Speaker), rate = 1.0f))
+    }
+
     @Test fun mainIdleNotReady() = shot("1-main-not-prepared", main(SessionUi(), ready = false))
     @Test fun mainIdleReady() = shot("2-main-ready", main(SessionUi()))
     @Test fun mainDoctorVisit() = shot("3-main-doctor-visit", main(
