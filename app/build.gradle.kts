@@ -69,7 +69,9 @@ android {
                     test.systemProperty("robolectric.offline", "true")
                     test.systemProperty("robolectric.dependency.dir", dir)
                 }
-                System.getProperty("ozen.screenshots")?.let { dir -> test.systemProperty("ozen.screenshots", dir) }
+                val shots = System.getProperty("ozen.screenshots")
+                if (shots != null) test.systemProperty("ozen.screenshots", shots)
+                else test.filter.excludeTestsMatching("*ScreenshotTest*") // opt-in: needs the Android framework jar
             }
         }
     }
