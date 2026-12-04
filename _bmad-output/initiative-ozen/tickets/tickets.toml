@@ -1,0 +1,45 @@
+# Ozen epics, adopted verbatim from prd-ozen Epic map. Table order is build order.
+
+[[epic]]
+id = 1
+slug = "epic-walking-skeleton"
+title = "Walking skeleton — hear, translate, speak"
+description = "One spoken Hebrew phrase plays back as Russian speech offline, from a CI-built APK, and the check screen states whether the on-device recognizer supports Hebrew offline."
+covers = ["CAP-1", "CAP-2", "CAP-3", "CAP-4", "CAP-6"]
+okrs = ["OKR-1", "OKR-2"]
+
+[[epic]]
+id = 2
+slug = "epic-lecture-mode"
+title = "Lecture mode — continuous listening"
+description = "A 60-min TV run completes with no touch, showing partial results and keeping the screen on."
+covers = ["CAP-1"]
+okrs = ["OKR-3"]
+after = [{ epic = 1, needs = "the working pipeline, HebrewRecognizer interface and SessionController" }]
+
+[[epic]]
+id = 3
+slug = "epic-hearing-aid-audio"
+title = "Hearing-aid audio routing"
+description = "Russian speech plays in the paired hearing aids, the screen names them, and the mic pauses while TTS plays on the phone speaker."
+covers = ["CAP-3"]
+okrs = ["OKR-1"]
+after = [{ epic = 1, needs = "the Speaker and SessionController" }]
+
+[[epic]]
+id = 4
+slug = "epic-embedded-recognizer"
+title = "Embedded Hebrew recognizer fallback"
+description = "The lecture and doctor-visit journeys work offline with an embedded Hebrew ASR engine behind the same recognizer interface."
+covers = ["CAP-1"]
+okrs = ["OKR-2", "OKR-3"]
+after = [{ epic = 1, needs = "the HebrewRecognizer interface, Readiness registry, and the OQ-1 check result" }]
+
+[[epic]]
+id = 5
+slug = "epic-easy-ui-readme"
+title = "Easy UI for an older user and Russian README"
+description = "The father runs a doctor visit without help, and the Russian README covers build, first-run setup, pairing the hearing aids, and limitations."
+covers = ["CAP-5", "CAP-6"]
+okrs = ["OKR-4"]
+after = [{ epic = 1, needs = "the working screen and pipeline" }, { epic = 3, needs = "the pairing and output-device behavior the README describes" }]
