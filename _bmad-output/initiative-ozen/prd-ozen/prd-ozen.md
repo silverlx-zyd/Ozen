@@ -3,7 +3,7 @@ title: "Ozen — Initiative PRD"
 template: prd
 label: "Initiative PRD"
 version: 1.5.0
-status: draft
+status: final
 created: "2026-12-04"
 updated: "2026-12-04"
 sources:
@@ -13,9 +13,17 @@ sources:
 # Ozen — Initiative PRD
 
 ## Table of Contents
+- [Problem and users](#problem-and-users)
+- [OKRs](#okrs)
+- [Scope and non-goals](#scope-and-non-goals)
+- [Invariants](#invariants)
+- [Shared nouns and seams](#shared-nouns-and-seams)
+- [Journeys](#journeys)
+- [Capabilities Matrix](#capabilities-matrix)
+- [Epic map](#epic-map)
+- [Deferred decisions and risks](#deferred-decisions-and-risks)
 
 ## Problem and users
-<!-- open -->
 Readers: the user (owner/builder), Winston (architecture), Sofia (slicing), and coding agents. Builds on the user's brief of 2026-12-04; no other inputs yet.
 
 **The problem.** The user's father is a Russian speaker who wears Phonak hearing aids and lives in a Hebrew-speaking environment. He cannot follow Hebrew lectures (1+ hours) or doctor visits (short phrases) without help.
@@ -27,7 +35,6 @@ Readers: the user (owner/builder), Winston (architecture), Sofia (slicing), and 
 **Target hardware.** Samsung Galaxy A56 (SM-A566B/DS, 8 GB RAM, Android 15+). Phonak Audéo Sphere Infinio I90 (possibly Lumity L90), which stream over Bluetooth Classic (A2DP/HFP) and look like a normal Bluetooth headset to the phone.
 
 ## OKRs
-<!-- open -->
 Who judges: wave 1 — the user, as tester, in real Hebrew-speech situations (TV, public places where people speak Hebrew). Wave 2 — feedback from the father after real use.
 
 **Objective 1 — Father follows Hebrew speech in Russian, offline, through his hearing aids.** Bands agreed with the user 2026-12-04.
@@ -41,10 +48,9 @@ Who judges: wave 1 — the user, as tester, in real Hebrew-speech situations (TV
 
 Counter-metrics:
 - Self-translation: the app translates its own TTS output — target 0 occurrences; keeps OKR-3 honest.
-- Battery drain per hour of listening — keeps OKR-3 honest [ASSUMPTION: threshold not set].
+- Battery drain per hour of listening — keeps OKR-3 honest; threshold set later (OQ-2).
 
 ## Scope and non-goals
-<!-- open -->
 In now (from the brief):
 - Continuous Hebrew recognition from the phone mic, with partial results shown.
 - On-device Hebrew → Russian translation.
@@ -63,8 +69,6 @@ Never:
 - Publishing on Google Play; the app is sideloaded for one user.
 
 ## Invariants
-<!-- open -->
-[ASSUMPTION: proposed by John after the user skipped the question; awaiting confirmation]
 - **INV-1 — Works offline:** After Prepare completes, Ozen shall recognize, translate and speak with no network connection.
 - **INV-2 — Stays on the phone:** Ozen shall not send audio or text off the device.
 - **INV-3 — No recordings kept:** Ozen shall not save captured audio to storage.
@@ -72,7 +76,6 @@ Never:
 - **INV-5 — Failures are visible:** IF recognition, translation or TTS fails, THEN Ozen shall show the failure in Russian on screen.
 
 ## Shared nouns and seams
-<!-- open -->
 | Noun | What it is | Major states | Record held by |
 |---|---|---|---|
 | **Session** | One run between Start and Stop | idle, listening, speaking, paused, stopped | App memory |
@@ -119,13 +122,11 @@ flowchart LR
 ```
 
 ## Journeys
-<!-- open -->
 - **UJ-1 — First setup (the user, with internet):** installs the APK → taps Prepare; Model pack downloads (E01) → the check screen reports whether Hebrew works offline (E01) → pairs the hearing aids; the app shows them as output (E03).
 - **UJ-2 — Lecture (the father):** taps Start once → listens 1+ hours with no touch, screen on (E02) → reads large Russian text and hears Russian in his hearing aids (E01, E03, E05) → taps Stop.
 - **UJ-3 — Doctor visit (the father):** taps Start → the doctor speaks short phrases; each comes back as Russian text and speech (E01, E03) → Clear between topics (E05) → Stop.
 
 ## Capabilities Matrix
-<!-- open -->
 | ID | Capability | Owning Epics | OKRs Moved |
 |---|---|---|---|
 | CAP-1 | **Hebrew recognition** — offline, continuous, with partials | E01, E02, E04 | OKR-2, OKR-3 |
@@ -136,8 +137,7 @@ flowchart LR
 | CAP-6 | **Build and docs** — CI-built APK, Russian README | E01, E05 | — |
 
 ## Epic map
-<!-- open -->
-Provisional, to confirm with the user:
+Agreed with the user 2026-12-04.
 
 ### E01: Walking skeleton — hear, translate, speak
 Owns CAP-1 (system engine), CAP-2, CAP-3 (basic), CAP-4, CAP-6 (CI). Delivers the project, a CI-built APK, Prepare, a Hebrew-support check screen, and one end-to-end path: Hebrew speech → Russian text → Russian speech. Done when one spoken Hebrew phrase plays back as Russian speech offline, and the check screen states whether the on-device recognizer supports Hebrew offline. Moves OKR-1, OKR-2. Needs nothing.
@@ -166,7 +166,6 @@ Saved for this epic:
 Owns CAP-5, CAP-6 (README). Large Russian text, smaller right-to-left Hebrew, speech-speed control, Clear; README in Russian (build, first-run setup, pairing the hearing aids, limitations). Done when the father can run UJ-3 without help. Moves OKR-4. Needs E01; README also needs E03.
 
 ## Deferred decisions and risks
-<!-- open -->
 | ID | Decision or question | Settled by | Needed when |
 |---|---|---|---|
 | **OQ-1 — Is E04 required?** | Does the on-device recognizer support Hebrew offline on the father's A56? | The user, from the E01 check screen on the phone | End of E01 |
