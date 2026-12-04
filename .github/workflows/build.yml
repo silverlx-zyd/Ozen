@@ -23,6 +23,31 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --console=plain
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug --console=plain
+      - name: Publish APK to Cloudflare R2
+        if: github.event_name != 'pull_request'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_BUCKET" ]; then
+            echo "R2 secrets are not set; skipping publish."; exit 0
+          fi
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          SHA=$(git rev-parse --short HEAD)
+          EP="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          for KEY in ozen.apk "ozen-${SHA}.apk"; do
+            aws s3 cp "$APK" "s3://${R2_BUCKET}/${KEY}" --endpoint-url "$EP" \
+              --content-type application/vnd.android.package-archive --cache-control "no-cache"
+          done
+          {
+            echo "### Install link"
+            echo "https://store.silverlx.com/ozen.apk"
+            echo ""
+            echo "Build ${SHA}: https://store.silverlx.com/ozen-${SHA}.apk"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug
