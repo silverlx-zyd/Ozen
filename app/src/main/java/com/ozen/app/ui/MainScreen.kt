@@ -38,6 +38,7 @@ import com.ozen.app.R
 import com.ozen.app.audio.OutputDevice
 import com.ozen.app.session.ItemStatus
 import com.ozen.app.session.ListeningService
+import com.ozen.app.session.SessionUi
 import com.ozen.app.session.SessionState
 import com.ozen.app.session.TranslationItem
 import com.ozen.app.setup.MAX_RATE
@@ -57,6 +58,25 @@ fun MainScreen(app: OzenApp, onStart: () -> Unit, onSettings: () -> Unit) {
     val engine by app.settings.engine.collectAsState(initial = app.engine)
     val scope = rememberCoroutineScope()
     val ready = items.isNotEmpty() && app.readiness.isReady(engine)
+    MainContent(
+        ui = ui, rate = rate, ready = ready,
+        onRate = { scope.launch { app.settings.setSpeechRate(it) } },
+        onRateFinished = { app.controller.touch() },
+        onStartStop = { if (ui.state != SessionState.IDLE && ui.state != SessionState.STOPPED) ListeningService.stop(app) else onStart() },
+        onClear = { app.controller.clear() },
+        onSettings = { app.controller.touch(); onSettings() },
+        onContinueOnSpeaker = { app.controller.continueOnSpeaker() },
+        onStopFromAlert = { app.controller.stopFromAlert() },
+    )
+}
+
+/** Stateless main screen, so it can be rendered in screenshot tests. */
+@Composable
+fun MainContent(
+    ui: SessionUi, rate: Float, ready: Boolean,
+    onRate: (Float) -> Unit, onRateFinished: () -> Unit, onStartStop: () -> Unit, onClear: () -> Unit,
+    onSettings: () -> Unit, onContinueOnSpeaker: () -> Unit, onStopFromAlert: () -> Unit,
+) {
     val running = ui.state != SessionState.IDLE && ui.state != SessionState.STOPPED
     val list = rememberLazyListState()
 
@@ -69,7 +89,7 @@ fun MainScreen(app: OzenApp, onStart: () -> Unit, onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.output_label, outputName(ui.output)), fontSize = 18.sp)
-            TextButton(onClick = { app.controller.touch(); onSettings() }) { Text(stringResource(R.string.settings), fontSize = 18.sp) }
+            TextButton(onClick = onSettings) { Text(stringResource(R.string.settings), fontSize = 18.sp) }
         }
         ui.message?.let {
             Text(it, color = Color(0xFFB00020), fontSize = 20.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
@@ -89,18 +109,17 @@ fun MainScreen(app: OzenApp, onStart: () -> Unit, onSettings: () -> Unit) {
         }
         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text(stringResource(R.string.speed, String.format(Locale.US, "%.1f", rate)), fontSize = 18.sp)
-            Slider(value = rate, valueRange = MIN_RATE..MAX_RATE, onValueChange = { scope.launch { app.settings.setSpeechRate(it) } },
-                onValueChangeFinished = { app.controller.touch() })
+            Slider(value = rate, valueRange = MIN_RATE..MAX_RATE, onValueChange = onRate, onValueChangeFinished = onRateFinished)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
-                    onClick = { if (running) ListeningService.stop(app) else onStart() },
+                    onClick = onStartStop,
                     enabled = running || ready,
-                    modifier = Modifier.weight(2f).heightIn(min = 72.dp),
+                    modifier = Modifier.weight(3f).heightIn(min = 72.dp),
                 ) { Text(stringResource(if (running) R.string.stop else R.string.start), fontSize = 28.sp) }
                 OutlinedButton(
-                    onClick = { app.controller.clear() },
-                    modifier = Modifier.weight(1f).heightIn(min = 72.dp),
-                ) { Text(stringResource(R.string.clear), fontSize = 20.sp) }
+                    onClick = onClear,
+                    modifier = Modifier.weight(2f).heightIn(min = 72.dp),
+                ) { Text(stringResource(R.string.clear), fontSize = 20.sp, maxLines = 1, softWrap = false) }
             }
         }
     }
@@ -110,8 +129,8 @@ fun MainScreen(app: OzenApp, onStart: () -> Unit, onSettings: () -> Unit) {
             onDismissRequest = {},
             title = { Text(stringResource(R.string.disconnect_title), fontSize = 24.sp) },
             text = { Text(stringResource(R.string.disconnect_text), fontSize = 20.sp) },
-            confirmButton = { Button(onClick = { app.controller.continueOnSpeaker() }) { Text(stringResource(R.string.continue_on_speaker)) } },
-            dismissButton = { TextButton(onClick = { app.controller.stopFromAlert() }) { Text(stringResource(R.string.stop)) } },
+            confirmButton = { Button(onClick = { onContinueOnSpeaker() }) { Text(stringResource(R.string.continue_on_speaker)) } },
+            dismissButton = { TextButton(onClick = { onStopFromAlert() }) { Text(stringResource(R.string.stop)) } },
         )
     }
 }

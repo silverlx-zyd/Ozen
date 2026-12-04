@@ -59,7 +59,20 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests {
+            isReturnDefaultValues = true
+            isIncludeAndroidResources = true
+            all { test ->
+                // Optional: run Robolectric from a local jar directory instead of downloading it.
+                System.getProperty("robolectric.dependency.dir")?.let { dir ->
+                    test.systemProperty("robolectric.offline", "true")
+                    test.systemProperty("robolectric.dependency.dir", dir)
+                }
+                System.getProperty("ozen.screenshots")?.let { dir -> test.systemProperty("ozen.screenshots", dir) }
+            }
+        }
+    }
 }
 
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(downloadSherpa) }
@@ -78,5 +91,9 @@ dependencies {
     implementation(libs.coroutines.play)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test)
+    debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.coroutines.test)
 }

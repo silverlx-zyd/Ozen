@@ -42,6 +42,21 @@ fun SetupScreen(app: OzenApp, onBack: () -> Unit) {
     val items by app.readiness.items.collectAsStateWithLifecycle()
     val engine by app.settings.engine.collectAsState(initial = app.engine)
     val scope = rememberCoroutineScope()
+    SetupContent(
+        items = items, engine = engine, onBack = onBack,
+        onPrepare = { app.appScope.launch { app.prepare() } },
+        onVoiceSettings = { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+        onEngine = { scope.launch { app.settings.setEngine(it, manual = true) } },
+        onExport = { exportLog(context, app) },
+    )
+}
+
+/** Stateless setup screen, so it can be rendered in screenshot tests. */
+@Composable
+fun SetupContent(
+    items: List<ModelPackItem>, engine: RecognizerEngine, onBack: () -> Unit, onPrepare: () -> Unit,
+    onVoiceSettings: () -> Unit, onEngine: (RecognizerEngine) -> Unit, onExport: () -> Unit,
+) {
     val preparing = items.any { it.state == PackState.DOWNLOADING }
 
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -67,25 +82,25 @@ fun SetupScreen(app: OzenApp, onBack: () -> Unit) {
         items.filter { engine in it.engines }.forEach { item ->
             ItemRow(item)
             if (item.state == PackState.FAILED) {
-                OutlinedButton(onClick = { app.appScope.launch { app.prepare() } }, enabled = !preparing) {
+                OutlinedButton(onClick = onPrepare, enabled = !preparing) {
                     Text(stringResource(R.string.retry), fontSize = 16.sp)
                 }
             }
         }
 
-        Button(onClick = { app.appScope.launch { app.prepare() } }, enabled = !preparing, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = onPrepare, enabled = !preparing, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.prepare), fontSize = 20.sp)
         }
         OutlinedButton(
-            onClick = { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            onClick = onVoiceSettings,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.open_voice_settings), fontSize = 18.sp) }
 
         Text(stringResource(R.string.engine_title), fontSize = 20.sp)
-        EngineOption(RecognizerEngine.SYSTEM, R.string.engine_system, engine) { scope.launch { app.settings.setEngine(it, manual = true) } }
-        EngineOption(RecognizerEngine.EMBEDDED, R.string.engine_embedded, engine) { scope.launch { app.settings.setEngine(it, manual = true) } }
+        EngineOption(RecognizerEngine.SYSTEM, R.string.engine_system, engine, onEngine)
+        EngineOption(RecognizerEngine.EMBEDDED, R.string.engine_embedded, engine, onEngine)
 
-        OutlinedButton(onClick = { exportLog(context, app) }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.export_log), fontSize = 18.sp)
         }
     }
@@ -99,7 +114,7 @@ private fun ItemRow(item: ModelPackItem) {
             Text(stringResource(stateText(item.state)), fontSize = 18.sp,
                 color = when (item.state) { PackState.READY -> Color(0xFF1B7F3B); PackState.FAILED -> Color(0xFFB00020); else -> Color.Gray })
         }
-        if (item.detail.isNotBlank()) Text(item.detail, fontSize = 14.sp, color = Color.Gray)
+        if (item.detail.isNotBlank() && item.id != "system-he") Text(item.detail, fontSize = 14.sp, color = Color.Gray)
     }
 }
 
