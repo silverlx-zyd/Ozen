@@ -33,7 +33,7 @@ title = "Embedded Hebrew recognizer fallback"
 description = "The lecture and doctor-visit journeys work offline with an embedded Hebrew ASR engine behind the same recognizer interface."
 covers = ["CAP-1"]
 okrs = ["OKR-2", "OKR-3"]
-after = [{ epic = 1, needs = "the HebrewRecognizer interface, Readiness registry, and the OQ-1 check result" }]
+after = [{ epic = 1, needs = "the HebrewRecognizer interface, Readiness registry, and the OQ-1 check result" }, { epic = 2, needs = "continuous listening, which the embedded engine must also pass" }]
 
 [[epic]]
 id = 5

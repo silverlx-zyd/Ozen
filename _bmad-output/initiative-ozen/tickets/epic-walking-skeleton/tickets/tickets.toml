@@ -1,0 +1,30 @@
+# Stories of epic-walking-skeleton. Table order is build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "A fresh install prepares its models and reports Hebrew support"
+description = "A CI-built APK installs on the father's A56, Prepare downloads the offline models, and the check screen says whether Hebrew works offline. The user installs and reads the result on the phone."
+verify = "On the A56 the user installs the CI artifact, taps Prepare, and sees every item ready and a clear yes/no for Hebrew offline."
+covers = ["E01-REQ-01", "E01-REQ-02", "E01-REQ-03", "E01-REQ-04", "E01-REQ-05", "E01-REQ-06", "E01-REQ-07", "E01-REQ-08"]
+invariants = ["INV-2"]
+context = ["_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md"]
+after = []
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "A spoken Hebrew phrase comes back as Russian text and speech"
+description = "Start begins a Session that recognizes Hebrew, translates it on the device, shows it, speaks Russian, and logs timings, all offline."
+verify = "In airplane mode, the user says a Hebrew phrase; Russian text shows and Russian speech plays within 5 s, and the exported log shows the times."
+covers = ["E01-REQ-09", "E01-REQ-10", "E01-REQ-11", "E01-REQ-12", "E01-REQ-13", "E01-REQ-14", "E01-REQ-15", "E01-REQ-16", "E01-REQ-17", "E01-REQ-18", "E01-REQ-19"]
+okrs = ["OKR-1", "OKR-2"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-5"]
+context = ["_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md"]
+after = [1]
+hitl = false
+risk = "high"
+refine = true

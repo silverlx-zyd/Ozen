@@ -1,0 +1,29 @@
+# Stories of epic-hearing-aid-audio. Table order is build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Russian speech reaches the hearing aids and the screen names them"
+description = "Speech plays as media audio over Bluetooth to the paired hearing aids, the screen shows the current output device, and a disconnect falls back to the phone speaker. The user tests with the real Phonak hearing aids."
+verify = "With the hearing aids paired, Russian plays in them, the screen shows their name, and switching Bluetooth off moves output to the phone speaker without stopping."
+covers = ["E03-REQ-01", "E03-REQ-02", "E03-REQ-03", "E03-REQ-04", "E03-REQ-05", "E03-REQ-06", "E03-REQ-07"]
+okrs = ["OKR-1"]
+context = ["_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md"]
+after = ["epic-walking-skeleton"]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "On the phone speaker, Ozen never translates itself"
+description = "While output is the phone speaker, the mic stops during speech and resumes after it."
+verify = "With no Bluetooth, a 10-min Hebrew TV run logs zero Utterances that are Ozen's own Russian speech."
+covers = ["E03-REQ-08", "E03-REQ-09"]
+invariants = ["INV-4"]
+context = ["_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true

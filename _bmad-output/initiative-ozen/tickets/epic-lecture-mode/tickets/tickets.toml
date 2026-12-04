@@ -1,0 +1,30 @@
+# Stories of epic-lecture-mode. Table order is build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "A 60-minute lecture runs hands-free"
+description = "Ozen listens continuously with live Hebrew partials, keeps the screen on, keeps working with the screen locked, and restarts recognition by itself."
+verify = "A 60-min TV run in airplane mode finishes with zero touches; the SessionLog shows the run and the restart count."
+covers = ["E02-REQ-01", "E02-REQ-02", "E02-REQ-03", "E02-REQ-04", "E02-REQ-05", "E02-REQ-06", "E02-REQ-07"]
+okrs = ["OKR-3"]
+invariants = ["INV-1", "INV-5"]
+context = ["_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md"]
+after = ["epic-walking-skeleton"]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Russian speech keeps up with a fast speaker"
+description = "When Translations pile up, the Speaker speeds up to 1.3×, then drops the oldest unspoken ones, while the screen still shows everything."
+verify = "With a fake recognizer feeding 10 Translations in 5 s, speech speeds up, the oldest are dropped, all 10 show, and drops are logged."
+covers = ["E02-REQ-08", "E02-REQ-09", "E02-REQ-10", "E02-REQ-11"]
+okrs = ["OKR-1"]
+context = ["_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
