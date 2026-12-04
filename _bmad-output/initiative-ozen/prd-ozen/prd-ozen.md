@@ -28,6 +28,20 @@ Readers: the user (owner/builder), Winston (architecture), Sofia (slicing), and 
 
 ## OKRs
 <!-- open -->
+Who judges: wave 1 — the user, as tester, in real Hebrew-speech situations (TV, public places where people speak Hebrew). Wave 2 — feedback from the father after real use.
+
+**Objective 1 — Father follows Hebrew speech in Russian, offline, through his hearing aids.** [ASSUMPTION: all bands below are John's proposal, not yet reacted to]
+
+| ID | Measure | Today | Passable | Good | Excellent | How measured, when | Epics |
+|---|---|---|---|---|---|---|---|
+| **OKR-1 — Lag** | Time from end of a Hebrew phrase to start of Russian speech | n/a | ≤ 5 s | ≤ 3 s | ≤ 1.5 s | In-app timing log, read after each wave-1 test session | E01, E02 |
+| **OKR-2 — Meaning kept** | Share of translated sentences the tester judges "meaning understood" in a 10-min sample | n/a | 60 % | 80 % | 90 % | Tester scores a 10-min TV sample per test session | E01, E04 |
+| **OKR-3 — Hands-free endurance** | Minutes of continuous listening with no touch | n/a | 60 min | 90 min | 3 h | Wave-1 test run; session log | E02 |
+| **OKR-4 — Father uses it** | Real events (lecture, doctor) where the father used Ozen and would use it again | 0 | 1 event | Regular use (weekly) | He chooses Ozen over a human interpreter | Wave-2 conversation with the father | all |
+
+Counter-metrics:
+- Self-translation: the app translates its own TTS output — target 0 occurrences; keeps OKR-3 honest.
+- Battery drain per hour of listening — keeps OKR-3 honest [ASSUMPTION: threshold not set].
 
 ## Scope and non-goals
 <!-- open -->
@@ -41,6 +55,12 @@ In now (from the brief):
 - Pauses the mic while TTS plays through the phone speaker, so the app does not translate itself.
 - Keeps the screen on while running.
 - Deliverables: Android Studio project (Gradle Kotlin DSL), GitHub Actions workflow building a debug APK artifact, README in Russian.
+
+Later (with what would bring it in):
+- Russian → Hebrew (the father answers the doctor) — brought in if wave-2 feedback shows he needs to reply on his own.
+
+Never:
+- Publishing on Google Play; the app is sideloaded for one user.
 
 ## Invariants
 <!-- open -->
@@ -85,3 +105,5 @@ Large Russian text, smaller right-to-left Hebrew, speech-speed control, Clear; R
 ## Deferred decisions and risks
 <!-- open -->
 Risk noted in the brief: Samsung's built-in recognizer may not support Hebrew offline (see E04).
+
+Research 2026-12-04: no public source confirms he-IL in Android's on-device recognizer language list; one secondary source reports that on Android 15 and earlier the on-device recognizer can fail with ERROR_NETWORK when offline. Hebrew offline support on the A56 stays unconfirmed until tested on the device.
