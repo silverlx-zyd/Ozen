@@ -46,6 +46,7 @@ class OzenApp : Application() {
     @Volatile var speechRate: Float = DEFAULT_RATE
     @Volatile var engine: RecognizerEngine = RecognizerEngine.SYSTEM
     val inputRoute = com.ozen.app.audio.InputRoute()
+    @Volatile var listenWhileSpeaking: Boolean = true
     @Volatile var silenceSec: Float = DEFAULT_SILENCE
     @Volatile var translatorEngine: TranslatorEngine = TranslatorEngine.MLKIT
     lateinit var nllb: NllbTranslator
@@ -57,6 +58,7 @@ class OzenApp : Application() {
         settings.speechRate.onEach { speechRate = it }.launchIn(appScope)
         settings.engine.onEach { engine = it }.launchIn(appScope)
         settings.silence.onEach { silenceSec = it }.launchIn(appScope)
+        settings.listenWhileSpeaking.onEach { listenWhileSpeaking = it }.launchIn(appScope)
         nllb = NllbTranslator(NllbModel.dir(this))
         settings.translator.onEach { chosen ->
             translatorEngine = chosen
@@ -70,7 +72,7 @@ class OzenApp : Application() {
         ) + EmbeddedModelSource(this) + com.ozen.app.asr.embedded.LanguageIdSource(this) + NllbSource(this))
         val outputs = AndroidOutputMonitor(this)
         val system = SystemRecognizer(this) { silenceSec }
-        val embedded = EmbeddedRecognizer(this, { silenceSec }, inputRoute)
+        val embedded = EmbeddedRecognizer(this, { silenceSec }, inputRoute) { controller.isSpeaking }
         controller = SessionController(
             scope = appScope,
             recognizer = { recognizerFor(engine, system, embedded) },
@@ -79,6 +81,8 @@ class OzenApp : Application() {
             outputs = outputs.device,
             log = FileSessionLog(logFile),
             speechRate = { speechRate },
+            // Only the own engine (with its language check) can tell our Russian from Hebrew, so only then stay open.
+            gateMic = { !(listenWhileSpeaking && engine == RecognizerEngine.EMBEDDED && com.ozen.app.asr.embedded.LanguageIdModel.present(this)) },
             now = { SystemClock.elapsedRealtime() },
         )
         appScope.launch { refreshReadiness() }

@@ -71,7 +71,7 @@ private class ListLog : SessionLog {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionControllerTest {
-    private class Rig(scope: TestScope, device: OutputDevice = OutputDevice.Bluetooth("Phonak"), debounce: Long = 0, muteCapable: Boolean = false) {
+    private class Rig(scope: TestScope, device: OutputDevice = OutputDevice.Bluetooth("Phonak"), debounce: Long = 0, muteCapable: Boolean = false, gate: Boolean = true) {
         val recognizer = FakeRecognizer(muteCapable)
         val translator = FakeTranslator()
         val speaker = FakeSpeaker({ scope.currentTime })
@@ -81,6 +81,7 @@ class SessionControllerTest {
             scope = scope.backgroundScope as CoroutineScope,
             recognizer = { recognizer }, translator = translator, speaker = speaker, outputs = outputs,
             log = log, speechRate = { 1.0f }, now = { scope.currentTime }, restartDelayMs = 100, disconnectDebounceMs = debounce, minConfidence = -0.9f,
+            gateMic = { gate },
         )
         val state get() = controller.ui.value.state
         val ui get() = controller.ui.value
@@ -135,6 +136,20 @@ class SessionControllerTest {
         advanceTimeBy(3000); runCurrent()
         assertFalse(r.recognizer.mutedNow)
         assertEquals(SessionState.LISTENING, r.state)
+        assertEquals(1, r.recognizer.starts)
+    }
+
+    @Test fun microphoneStaysOpenWhileSpeakingWhenTheRecognizerCanTellOurVoiceApart() = runTest {
+        val r = Rig(this, device = OutputDevice.Speaker, muteCapable = true, gate = false); r.speaker.speakMs = 3000
+        r.controller.start(); runCurrent()
+        final(r, "שלום"); advanceTimeBy(500); runCurrent()
+        assertEquals(SessionState.SPEAKING, r.state) // speaking, but not paused: the mic is not gated
+        assertTrue(r.controller.isSpeaking)
+        assertFalse(r.recognizer.mutedNow)
+        final(r, "מה שלומך") // said while the first translation plays
+        assertEquals(2, r.ui.items.size) // heard, not lost
+        advanceTimeBy(10_000); runCurrent()
+        assertEquals(2, r.speaker.spoken.size)
         assertEquals(1, r.recognizer.starts)
     }
 

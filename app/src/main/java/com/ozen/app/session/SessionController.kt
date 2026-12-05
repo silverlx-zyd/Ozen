@@ -65,6 +65,8 @@ class SessionController(
     private val disconnectDebounceMs: Long = 1500,
     /** Phrases the engine is less sure about than this are not translated; a starting value, tuned from the log. */
     private val minConfidence: Float = DEFAULT_MIN_CONFIDENCE,
+    /** False when the recognizer itself can tell Ozen's own Russian speech from Hebrew; then the mic stays open (INV-4). */
+    private val gateMic: () -> Boolean = { true },
 ) {
     private val _ui = MutableStateFlow(SessionUi(output = outputs.value))
     val ui: StateFlow<SessionUi> = _ui.asStateFlow()
@@ -178,7 +180,10 @@ class SessionController(
         }
     }
 
-    private fun gatesMic(device: OutputDevice) = device is OutputDevice.Speaker || device is OutputDevice.Other
+    private fun gatesMic(device: OutputDevice) = gateMic() && (device is OutputDevice.Speaker || device is OutputDevice.Other)
+
+    /** True while Ozen's own voice is playing; the recognizer treats phrases heard then with extra suspicion. */
+    val isSpeaking: Boolean get() = _ui.value.state == SessionState.SPEAKING
 
     private fun pause() {
         micGatedBySpeech = false

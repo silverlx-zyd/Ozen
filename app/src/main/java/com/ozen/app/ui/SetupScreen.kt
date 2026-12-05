@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ fun SetupScreen(app: OzenApp, onBack: () -> Unit) {
     val engine by app.settings.engine.collectAsState(initial = app.engine)
     val translator by app.settings.translator.collectAsState(initial = app.translatorEngine)
     val silence by app.settings.silence.collectAsState(initial = app.silenceSec)
+    val listenWhileSpeaking by app.settings.listenWhileSpeaking.collectAsState(initial = app.listenWhileSpeaking)
     val scope = rememberCoroutineScope()
     SetupContent(
         items = items, engine = engine, onBack = onBack,
@@ -60,6 +62,8 @@ fun SetupScreen(app: OzenApp, onBack: () -> Unit) {
         onTranslator = { scope.launch { app.settings.setTranslator(it) } },
         silence = silence,
         onSilence = { scope.launch { app.settings.setSilence(it) } },
+        listenWhileSpeaking = listenWhileSpeaking,
+        onListenWhileSpeaking = { scope.launch { app.settings.setListenWhileSpeaking(it) } },
     )
 }
 
@@ -70,6 +74,7 @@ fun SetupContent(
     onVoiceSettings: () -> Unit, onEngine: (RecognizerEngine) -> Unit, onExport: () -> Unit,
     translator: TranslatorEngine = TranslatorEngine.MLKIT, onTranslator: (TranslatorEngine) -> Unit = {},
     silence: Float = DEFAULT_SILENCE, onSilence: (Float) -> Unit = {},
+    listenWhileSpeaking: Boolean = true, onListenWhileSpeaking: (Boolean) -> Unit = {},
 ) {
     val preparing = items.any { it.state == PackState.DOWNLOADING }
 
@@ -118,6 +123,12 @@ fun SetupContent(
         EngineOption(TranslatorEngine.MLKIT, R.string.translator_mlkit, translator, onTranslator)
         EngineOption(TranslatorEngine.NLLB, R.string.translator_nllb, translator, onTranslator)
         if (translator == TranslatorEngine.NLLB) Text(stringResource(R.string.translator_nllb_note), fontSize = 14.sp, color = Color.Gray)
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.listen_while_speaking), fontSize = 20.sp, modifier = Modifier.weight(1f))
+            Switch(checked = listenWhileSpeaking, onCheckedChange = onListenWhileSpeaking)
+        }
+        Text(stringResource(R.string.listen_while_speaking_note), fontSize = 14.sp, color = Color.Gray)
 
         Text(stringResource(R.string.silence_title, String.format(java.util.Locale.US, "%.1f", silence)), fontSize = 20.sp)
         Slider(value = silence, valueRange = MIN_SILENCE..MAX_SILENCE, onValueChange = onSilence)

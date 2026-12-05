@@ -30,6 +30,8 @@ class EmbeddedRecognizer(
     private val context: Context,
     private val silenceSec: () -> Float = { com.ozen.app.setup.DEFAULT_SILENCE },
     private val inputRoute: com.ozen.app.audio.InputRoute = com.ozen.app.audio.InputRoute(),
+    /** True while Ozen's own voice plays; a phrase heard then must be positively identified as Hebrew. */
+    private val playbackActive: () -> Boolean = { false },
 ) : HebrewRecognizer {
     @Volatile private var muted = false
     override val supportsMute = true
@@ -72,16 +74,18 @@ class EmbeddedRecognizer(
             var lastActive = SystemClock.elapsedRealtime()
             var quietSamples = 0 // audio since the text last changed
             var wasMuted = false
+            var overlapsPlayback = false
             val forceAfter = (maxOf(FORCE_ENDPOINT_MIN_S, silenceSec() * 2) * SAMPLE_RATE).toInt()
             while (true) {
                 ensureActive()
                 val n = record.read(shorts, 0, shorts.size)
                 if (n <= 0) { send(RecognitionEvent.Error(-3, true, "ошибка чтения микрофона")); return@channelFlow }
                 if (muted) { // our own speech is playing: keep reading so the buffer never overflows, but hear nothing
-                    if (!wasMuted) { wasMuted = true; phrase.clear(); recognizer.reset(stream); lastText = ""; quietSamples = 0 }
+                    if (!wasMuted) { wasMuted = true; phrase.clear(); recognizer.reset(stream); lastText = ""; quietSamples = 0; overlapsPlayback = false }
                     continue
                 }
                 wasMuted = false
+                if (playbackActive()) overlapsPlayback = true
                 val samples = FloatArray(n) { shorts[it] / 32768f }
                 phrase.add(samples)
                 stream.acceptWaveform(samples, SAMPLE_RATE)
@@ -100,16 +104,23 @@ class EmbeddedRecognizer(
                         val conf = result.ysProbs.takeIf { it.isNotEmpty() }?.average()?.toFloat()
                         val audio = phrase.take()
                         val endedAt = lastActive
+                        val echoRisk = overlapsPlayback
                         launch(Dispatchers.Default) {
                             val language = if (langId != null && audio.size >= MIN_LID_SAMPLES) langLock.withLock { identify(langId, audio) } else null
-                            if (language == null || isHebrew(language)) send(RecognitionEvent.Final(text, endedAt, conf))
-                            else send(RecognitionEvent.Ignored(text, "language:$language", conf))
+                            when {
+                                // Heard while our own Russian was playing: only an explicit "Hebrew" gets through.
+                                echoRisk && (language == null || !isHebrew(language)) ->
+                                    send(RecognitionEvent.Ignored(text, "echo:${language ?: "unknown"}", conf))
+                                language == null || isHebrew(language) -> send(RecognitionEvent.Final(text, endedAt, conf))
+                                else -> send(RecognitionEvent.Ignored(text, "language:$language", conf))
+                            }
                         }
                     }
                     phrase.clear()
                     recognizer.reset(stream)
                     lastText = ""
                     quietSamples = 0
+                    overlapsPlayback = false
                 }
             }
         } finally {

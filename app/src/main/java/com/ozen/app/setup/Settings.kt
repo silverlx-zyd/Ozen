@@ -30,6 +30,13 @@ class Settings(private val context: Context) {
     private val manualKey = booleanPreferencesKey("engine_manual")
     private val engineKey = stringPreferencesKey("recognizer_engine")
 
+    private val listenWhileSpeakingKey = booleanPreferencesKey("listen_while_speaking")
+
+    /** Keep the microphone open while the Russian plays on the phone speaker (own engine only). */
+    val listenWhileSpeaking: Flow<Boolean> = context.store.data.map { it[listenWhileSpeakingKey] ?: true }
+
+    suspend fun setListenWhileSpeaking(on: Boolean) = context.store.edit { it[listenWhileSpeakingKey] = on }
+
     private val silenceKey = floatPreferencesKey("silence_sec")
 
     val silence: Flow<Float> = context.store.data.map { clampSilence(it[silenceKey] ?: DEFAULT_SILENCE) }
