@@ -17,4 +17,11 @@ enum class RecognizerEngine { SYSTEM, EMBEDDED }
 interface HebrewRecognizer {
     fun start(): Flow<RecognitionEvent>
     fun stop()
+
+    /**
+     * True when the recognizer can stay running while its input is ignored. Used for the mic gate (INV-4):
+     * tearing the recognizer down for every spoken phrase loses speech and reloads the model each time.
+     */
+    val supportsMute: Boolean get() = false
+    fun setMuted(muted: Boolean) = Unit
 }

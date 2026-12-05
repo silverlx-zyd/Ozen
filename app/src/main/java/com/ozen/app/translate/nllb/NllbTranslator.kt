@@ -33,7 +33,7 @@ sealed interface NllbState {
     data class Failed(val reason: String) : NllbState
 }
 
-class NllbTranslator(private val dir: File, private val threads: Int = 4) : Translator {
+class NllbTranslator(private val dir: File, private val threads: Int = 3) : Translator {
     override val name = "nllb"
 
     private val lock = Mutex()

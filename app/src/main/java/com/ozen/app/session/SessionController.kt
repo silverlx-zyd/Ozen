@@ -134,6 +134,7 @@ class SessionController(
 
     private fun endSession() {
         active = false
+        micMuted = false
         recognitionJob?.cancel(); recognitionJob = null
         speechJob?.cancel(); speechJob = null
         outputJob?.cancel(); outputJob = null
@@ -182,6 +183,7 @@ class SessionController(
     private fun pause() {
         micGatedBySpeech = false
         micOpen = false
+        micMuted = false
         recognitionJob?.cancel(); recognitionJob = null
         speechJob?.cancel(); speechJob = null
         speaker.stop()
@@ -196,20 +198,35 @@ class SessionController(
     }
 
     private fun openMic() {
-        if (!active || recognitionJob != null) return
+        if (!active) return
+        if (recognitionJob != null) { // kept running while muted
+            if (micMuted) { micMuted = false; currentRecognizer?.setMuted(false) }
+            return
+        }
         recognitionJob = scope.launch { recognitionLoop() }
     }
 
     private fun closeMic() {
-        recognitionJob?.cancel(); recognitionJob = null
+        val r = currentRecognizer
+        if (r != null && r.supportsMute && recognitionJob != null) {
+            r.setMuted(true); micMuted = true // stays loaded: no lost speech, no model reload per phrase
+        } else {
+            recognitionJob?.cancel(); recognitionJob = null
+        }
         _ui.update { it.copy(partial = "") }
     }
+
+    private var currentRecognizer: HebrewRecognizer? = null
+    private var micMuted = false
 
     private suspend fun recognitionLoop() {
         while (active) {
             var fatal: RecognitionEvent.Error? = null
             try {
-                recognizer().start().collect { event ->
+                val r = recognizer()
+                currentRecognizer = r
+                r.setMuted(micMuted)
+                r.start().collect { event ->
                     when (event) {
                         is RecognitionEvent.Partial -> if (micOpen) _ui.update { it.copy(partial = event.text) }
                         is RecognitionEvent.Final -> if (micOpen) onFinal(event)

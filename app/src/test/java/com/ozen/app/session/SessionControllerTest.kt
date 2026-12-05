@@ -25,7 +25,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class FakeRecognizer : HebrewRecognizer {
+private class FakeRecognizer(private val muteCapable: Boolean = false) : HebrewRecognizer {
+    override val supportsMute get() = muteCapable
+    var mutedNow = false
+    override fun setMuted(muted: Boolean) { mutedNow = muted }
     var starts = 0
     var active = 0
     val channels = mutableListOf<Channel<RecognitionEvent>>()
@@ -68,8 +71,8 @@ private class ListLog : SessionLog {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionControllerTest {
-    private class Rig(scope: TestScope, device: OutputDevice = OutputDevice.Bluetooth("Phonak"), debounce: Long = 0) {
-        val recognizer = FakeRecognizer()
+    private class Rig(scope: TestScope, device: OutputDevice = OutputDevice.Bluetooth("Phonak"), debounce: Long = 0, muteCapable: Boolean = false) {
+        val recognizer = FakeRecognizer(muteCapable)
         val translator = FakeTranslator()
         val speaker = FakeSpeaker({ scope.currentTime })
         val outputs = MutableStateFlow(device)
@@ -120,6 +123,19 @@ class SessionControllerTest {
         assertEquals(Texts.TRANSLATION_FAILED, r.ui.message)
         assertEquals(ItemStatus.FAILED, r.ui.items.single().status)
         assertEquals("translation", r.log.utterances().single()["failure"])
+    }
+
+    @Test fun micGateKeepsAMuteCapableRecognizerRunning() = runTest { // INV-4 without tearing the recognizer down
+        val r = Rig(this, device = OutputDevice.Speaker, muteCapable = true); r.speaker.speakMs = 2000
+        r.controller.start(); runCurrent()
+        final(r, "שלום"); advanceTimeBy(500); runCurrent()
+        assertEquals(SessionState.PAUSED, r.state) // speaking on the phone speaker: mic gated
+        assertTrue(r.recognizer.mutedNow)
+        assertEquals(1, r.recognizer.active) // still running, nothing restarted
+        advanceTimeBy(3000); runCurrent()
+        assertFalse(r.recognizer.mutedNow)
+        assertEquals(SessionState.LISTENING, r.state)
+        assertEquals(1, r.recognizer.starts)
     }
 
     @Test fun emptyRecognitionIsDropped() = runTest {

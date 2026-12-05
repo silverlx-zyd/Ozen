@@ -31,8 +31,16 @@ class EmbeddedRecognizer(
     private val silenceSec: () -> Float = { com.ozen.app.setup.DEFAULT_SILENCE },
     private val inputRoute: com.ozen.app.audio.InputRoute = com.ozen.app.audio.InputRoute(),
 ) : HebrewRecognizer {
+    @Volatile private var muted = false
+    override val supportsMute = true
+    override fun setMuted(muted: Boolean) { this.muted = muted }
+
     @SuppressLint("MissingPermission") // RECORD_AUDIO is granted before the service starts
     override fun start(): Flow<RecognitionEvent> = channelFlow {
+        // Decoding must keep up with real time or the 4 s microphone buffer overflows and speech is lost;
+        // translation runs on the same cores.
+        val oldPriority = android.os.Process.getThreadPriority(android.os.Process.myTid())
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
         val recognizer = try {
             OnlineRecognizer(config = EmbeddedModel.config(context, silenceSec()))
         } catch (e: Throwable) {
@@ -62,10 +70,18 @@ class EmbeddedRecognizer(
             val shorts = ShortArray(SAMPLE_RATE / 10) // 100 ms
             var lastText = ""
             var lastActive = SystemClock.elapsedRealtime()
+            var quietSamples = 0 // audio since the text last changed
+            var wasMuted = false
+            val forceAfter = (maxOf(FORCE_ENDPOINT_MIN_S, silenceSec() * 2) * SAMPLE_RATE).toInt()
             while (true) {
                 ensureActive()
                 val n = record.read(shorts, 0, shorts.size)
                 if (n <= 0) { send(RecognitionEvent.Error(-3, true, "ошибка чтения микрофона")); return@channelFlow }
+                if (muted) { // our own speech is playing: keep reading so the buffer never overflows, but hear nothing
+                    if (!wasMuted) { wasMuted = true; phrase.clear(); recognizer.reset(stream); lastText = ""; quietSamples = 0 }
+                    continue
+                }
+                wasMuted = false
                 val samples = FloatArray(n) { shorts[it] / 32768f }
                 phrase.add(samples)
                 stream.acceptWaveform(samples, SAMPLE_RATE)
@@ -75,9 +91,11 @@ class EmbeddedRecognizer(
                 if (text != lastText) {
                     lastText = text
                     lastActive = SystemClock.elapsedRealtime()
+                    quietSamples = 0
                     if (text.isNotEmpty()) send(RecognitionEvent.Partial(text))
-                }
-                if (recognizer.isEndpoint(stream)) {
+                } else quietSamples += n
+                // Safety net: if the model never signals the end of a phrase (noise, a stall), end it ourselves.
+                if (recognizer.isEndpoint(stream) || (text.isNotEmpty() && quietSamples >= forceAfter)) {
                     if (text.isNotEmpty()) {
                         val conf = result.ysProbs.takeIf { it.isNotEmpty() }?.average()?.toFloat()
                         val audio = phrase.take()
@@ -91,9 +109,11 @@ class EmbeddedRecognizer(
                     phrase.clear()
                     recognizer.reset(stream)
                     lastText = ""
+                    quietSamples = 0
                 }
             }
         } finally {
+            android.os.Process.setThreadPriority(oldPriority)
             inputRoute.set(null)
             runCatching { record.stop() }
             record.release()
@@ -123,6 +143,7 @@ class EmbeddedRecognizer(
     private companion object {
         const val SAMPLE_RATE = 16000
         const val MAX_PHRASE_SECONDS = 20
+        const val FORCE_ENDPOINT_MIN_S = 2.0f
         const val MIN_LID_SAMPLES = SAMPLE_RATE / 2 // shorter than half a second: language is not reliable
 
         /** Whisper names Hebrew "he"; "yi" (Yiddish) is a frequent mislabel of Hebrew, so it passes too. */
