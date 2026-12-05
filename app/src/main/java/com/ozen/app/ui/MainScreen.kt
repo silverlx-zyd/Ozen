@@ -37,6 +37,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ozen.app.OzenApp
 import com.ozen.app.R
+import com.ozen.app.audio.ActiveInput
+import com.ozen.app.audio.InputKind
 import com.ozen.app.audio.OutputDevice
 import com.ozen.app.session.ItemStatus
 import com.ozen.app.session.ListeningService
@@ -59,10 +61,11 @@ fun MainScreen(app: OzenApp, onStart: () -> Unit, onSettings: () -> Unit) {
     val rate by app.settings.speechRate.collectAsState(initial = 1.0f)
     val engine by app.settings.engine.collectAsState(initial = app.engine)
     val scope = rememberCoroutineScope()
+    val input by app.inputRoute.device.collectAsStateWithLifecycle()
     val translator by app.settings.translator.collectAsState(initial = app.translatorEngine)
     val ready = items.isNotEmpty() && app.readiness.isReady(engine, translator)
     MainContent(
-        ui = ui, rate = rate, ready = ready,
+        ui = ui, rate = rate, ready = ready, input = input,
         onRate = { scope.launch { app.settings.setSpeechRate(it) } },
         onRateFinished = { app.controller.touch() },
         onStartStop = { if (ui.state != SessionState.IDLE && ui.state != SessionState.STOPPED) ListeningService.stop(app) else onStart() },
@@ -79,6 +82,7 @@ fun MainContent(
     ui: SessionUi, rate: Float, ready: Boolean,
     onRate: (Float) -> Unit, onRateFinished: () -> Unit, onStartStop: () -> Unit, onClear: () -> Unit,
     onSettings: () -> Unit, onContinueOnSpeaker: () -> Unit, onStopFromAlert: () -> Unit,
+    input: ActiveInput? = null,
 ) {
     val running = ui.state != SessionState.IDLE && ui.state != SessionState.STOPPED
     val list = rememberLazyListState()
@@ -93,6 +97,11 @@ fun MainContent(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.output_label, outputName(ui.output)), fontSize = 18.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = onSettings) { Text(stringResource(R.string.settings), fontSize = 18.sp, maxLines = 1, softWrap = false) }
+        }
+        input?.let {
+            // A Bluetooth microphone puts the hearing aids into call mode: say so in red.
+            Text(stringResource(R.string.input_label, inputName(it)), fontSize = 16.sp,
+                color = if (it.kind == InputKind.BLUETOOTH) Color(0xFFB00020) else Color.Gray)
         }
         ui.message?.let {
             Text(it, color = Color(0xFFB00020), fontSize = 20.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
@@ -157,6 +166,15 @@ private fun HebrewText(text: String, color: Color) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Text(text, fontSize = HEBREW_TEXT_SIZE, color = color, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
     }
+}
+
+@Composable
+fun inputName(input: ActiveInput): String = when (input.kind) {
+    InputKind.BUILTIN -> stringResource(R.string.input_builtin)
+    InputKind.WIRED -> stringResource(R.string.input_wired)
+    InputKind.USB -> stringResource(R.string.input_usb)
+    InputKind.BLUETOOTH -> stringResource(R.string.input_bluetooth, input.name)
+    InputKind.OTHER -> input.name.ifBlank { stringResource(R.string.output_other) }
 }
 
 @Composable

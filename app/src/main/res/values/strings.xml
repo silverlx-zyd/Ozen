@@ -7,6 +7,11 @@
     <string name="settings">Настройки</string>
     <string name="back">Назад</string>
     <string name="speed">Скорость речи: %1$s×</string>
+    <string name="input_label">Микрофон: %1$s</string>
+    <string name="input_builtin">встроенный (телефон)</string>
+    <string name="input_wired">проводной</string>
+    <string name="input_usb">USB</string>
+    <string name="input_bluetooth">Bluetooth «%1$s» — аппараты в режиме звонка, звук хуже</string>
     <string name="output_label">Звук: %1$s</string>
     <string name="output_speaker">динамик телефона</string>
     <string name="output_wired">проводные наушники</string>

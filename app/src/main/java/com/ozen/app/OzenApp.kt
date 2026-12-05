@@ -45,6 +45,7 @@ class OzenApp : Application() {
 
     @Volatile var speechRate: Float = DEFAULT_RATE
     @Volatile var engine: RecognizerEngine = RecognizerEngine.SYSTEM
+    val inputRoute = com.ozen.app.audio.InputRoute()
     @Volatile var silenceSec: Float = DEFAULT_SILENCE
     @Volatile var translatorEngine: TranslatorEngine = TranslatorEngine.MLKIT
     private lateinit var nllb: NllbTranslator
@@ -68,7 +69,7 @@ class OzenApp : Application() {
         ) + EmbeddedModelSource(this) + com.ozen.app.asr.embedded.LanguageIdSource(this) + NllbSource(this))
         val outputs = AndroidOutputMonitor(this)
         val system = SystemRecognizer(this) { silenceSec }
-        val embedded = EmbeddedRecognizer(this) { silenceSec }
+        val embedded = EmbeddedRecognizer(this, { silenceSec }, inputRoute)
         controller = SessionController(
             scope = appScope,
             recognizer = { recognizerFor(engine, system, embedded) },

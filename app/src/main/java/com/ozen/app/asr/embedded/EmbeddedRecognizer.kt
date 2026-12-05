@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.withLock
 class EmbeddedRecognizer(
     private val context: Context,
     private val silenceSec: () -> Float = { com.ozen.app.setup.DEFAULT_SILENCE },
+    private val inputRoute: com.ozen.app.audio.InputRoute = com.ozen.app.audio.InputRoute(),
 ) : HebrewRecognizer {
     @SuppressLint("MissingPermission") // RECORD_AUDIO is granted before the service starts
     override fun start(): Flow<RecognitionEvent> = channelFlow {
@@ -52,7 +53,12 @@ class EmbeddedRecognizer(
                 send(RecognitionEvent.Error(-3, true, "микрофон недоступен"))
                 return@channelFlow
             }
+            val routing = android.media.AudioRecord.OnRoutingChangedListener { r ->
+                inputRoute.set(r.routedDevice?.let { com.ozen.app.audio.classifyInput(it.type, it.productName?.toString().orEmpty()) })
+            }
+            record.addOnRoutingChangedListener(routing, android.os.Handler(android.os.Looper.getMainLooper()))
             record.startRecording()
+            inputRoute.set(record.routedDevice?.let { com.ozen.app.audio.classifyInput(it.type, it.productName?.toString().orEmpty()) })
             val shorts = ShortArray(SAMPLE_RATE / 10) // 100 ms
             var lastText = ""
             var lastActive = SystemClock.elapsedRealtime()
@@ -88,6 +94,7 @@ class EmbeddedRecognizer(
                 }
             }
         } finally {
+            inputRoute.set(null)
             runCatching { record.stop() }
             record.release()
             phrase.clear()
