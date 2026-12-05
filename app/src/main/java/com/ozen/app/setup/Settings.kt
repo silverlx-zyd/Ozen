@@ -18,10 +18,23 @@ const val MIN_RATE = 0.5f
 const val MAX_RATE = 1.5f
 const val DEFAULT_RATE = 1.0f
 
+/** Silence after speech that closes a phrase. Shorter = faster translation, but long sentences get cut. */
+const val MIN_SILENCE = 0.4f
+const val MAX_SILENCE = 1.6f
+const val DEFAULT_SILENCE = 0.8f
+
+fun clampSilence(seconds: Float) = seconds.coerceIn(MIN_SILENCE, MAX_SILENCE)
+
 class Settings(private val context: Context) {
     private val rateKey = floatPreferencesKey("speech_rate")
     private val manualKey = booleanPreferencesKey("engine_manual")
     private val engineKey = stringPreferencesKey("recognizer_engine")
+
+    private val silenceKey = floatPreferencesKey("silence_sec")
+
+    val silence: Flow<Float> = context.store.data.map { clampSilence(it[silenceKey] ?: DEFAULT_SILENCE) }
+
+    suspend fun setSilence(seconds: Float) = context.store.edit { it[silenceKey] = clampSilence(seconds) }
 
     private val translatorKey = stringPreferencesKey("translator_engine")
 

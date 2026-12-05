@@ -19,7 +19,10 @@ import kotlinx.coroutines.flow.flowOn
  * cloud-capable one (AD-11). Uses one segmented session where the service supports it (AD-4);
  * the flow completes when the session ends and the controller restarts it.
  */
-class SystemRecognizer(private val context: Context) : HebrewRecognizer {
+class SystemRecognizer(
+    private val context: Context,
+    private val silenceSec: () -> Float = { com.ozen.app.setup.DEFAULT_SILENCE },
+) : HebrewRecognizer {
     @Volatile private var current: SpeechRecognizer? = null
 
     override fun start(): Flow<RecognitionEvent> = callbackFlow {
@@ -81,6 +84,9 @@ class SystemRecognizer(private val context: Context) : HebrewRecognizer {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE_TAG)
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        val silenceMs = (silenceSec() * 1000).toLong() // a hint; the service may ignore it
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, silenceMs)
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, silenceMs)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         if (segmented) {
             putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, true)

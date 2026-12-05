@@ -12,6 +12,8 @@ import com.ozen.app.asr.RecognizerEngine
 import com.ozen.app.setup.CheckResult
 import com.ozen.app.setup.PackSource
 import com.ozen.app.setup.PackState
+import com.ozen.app.setup.DEFAULT_SILENCE
+import com.ozen.app.setup.clampSilence
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -37,7 +39,7 @@ object EmbeddedModel {
 
     fun present(context: Context) = FILES.all { (name, size) -> File(dir(context), name).let { it.isFile && it.length() == size } }
 
-    fun config(context: Context): OnlineRecognizerConfig {
+    fun config(context: Context, silenceSec: Float = DEFAULT_SILENCE): OnlineRecognizerConfig {
         val d = dir(context)
         return OnlineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
@@ -53,8 +55,8 @@ object EmbeddedModel {
                 modelType = "zipformer2",
             ),
             endpointConfig = EndpointConfig(
-                rule1 = EndpointRule(false, 1.6f, 0.0f),
-                rule2 = EndpointRule(true, 0.8f, 0.0f),
+                rule1 = EndpointRule(false, maxOf(1.6f, silenceSec), 0.0f),
+                rule2 = EndpointRule(true, clampSilence(silenceSec), 0.0f), // silence after speech closes a phrase
                 rule3 = EndpointRule(false, 0.0f, 15.0f),
             ),
             enableEndpoint = true,

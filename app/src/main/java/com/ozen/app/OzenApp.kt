@@ -16,6 +16,7 @@ import com.ozen.app.setup.RussianVoiceSource
 import com.ozen.app.setup.Settings
 import com.ozen.app.setup.SystemRecognizerSource
 import com.ozen.app.setup.DEFAULT_RATE
+import com.ozen.app.setup.DEFAULT_SILENCE
 import com.ozen.app.speech.TtsSpeaker
 import com.ozen.app.translate.MlKitTranslator
 import com.ozen.app.translate.SwitchingTranslator
@@ -44,6 +45,7 @@ class OzenApp : Application() {
 
     @Volatile var speechRate: Float = DEFAULT_RATE
     @Volatile var engine: RecognizerEngine = RecognizerEngine.SYSTEM
+    @Volatile var silenceSec: Float = DEFAULT_SILENCE
     @Volatile var translatorEngine: TranslatorEngine = TranslatorEngine.MLKIT
     private lateinit var nllb: NllbTranslator
 
@@ -52,6 +54,7 @@ class OzenApp : Application() {
         settings = Settings(this)
         settings.speechRate.onEach { speechRate = it }.launchIn(appScope)
         settings.engine.onEach { engine = it }.launchIn(appScope)
+        settings.silence.onEach { silenceSec = it }.launchIn(appScope)
         nllb = NllbTranslator(NllbModel.dir(this))
         settings.translator.onEach { chosen ->
             translatorEngine = chosen
@@ -64,8 +67,8 @@ class OzenApp : Application() {
             SystemRecognizerSource(this), MlKitSource(), RussianVoiceSource(this),
         ) + EmbeddedModelSource(this) + com.ozen.app.asr.embedded.LanguageIdSource(this) + NllbSource(this))
         val outputs = AndroidOutputMonitor(this)
-        val system = SystemRecognizer(this)
-        val embedded = EmbeddedRecognizer(this)
+        val system = SystemRecognizer(this) { silenceSec }
+        val embedded = EmbeddedRecognizer(this) { silenceSec }
         controller = SessionController(
             scope = appScope,
             recognizer = { recognizerFor(engine, system, embedded) },

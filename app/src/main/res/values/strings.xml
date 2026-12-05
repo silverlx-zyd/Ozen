@@ -35,6 +35,8 @@
     <string name="engine_title">Движок распознавания</string>
     <string name="engine_system">Встроенный (Android)</string>
     <string name="engine_embedded">Свой (на устройстве)</string>
+    <string name="silence_title">Пауза, после которой фраза считается законченной: %1$s с</string>
+    <string name="silence_note">Короче — перевод начинается раньше, но длинные фразы могут рваться на части. Применяется при следующем нажатии «Старт».</string>
     <string name="translator_title">Движок перевода</string>
     <string name="translator_mlkit">Google ML Kit (быстро, через английский)</string>
     <string name="translator_nllb">NLLB (напрямую иврит → русский, медленнее)</string>

@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +34,9 @@ import com.ozen.app.OzenApp
 import com.ozen.app.R
 import com.ozen.app.asr.RecognizerEngine
 import com.ozen.app.setup.ModelPackItem
+import com.ozen.app.setup.DEFAULT_SILENCE
+import com.ozen.app.setup.MAX_SILENCE
+import com.ozen.app.setup.MIN_SILENCE
 import com.ozen.app.setup.PackState
 import com.ozen.app.translate.TranslatorEngine
 import kotlinx.coroutines.launch
@@ -44,6 +48,7 @@ fun SetupScreen(app: OzenApp, onBack: () -> Unit) {
     val items by app.readiness.items.collectAsStateWithLifecycle()
     val engine by app.settings.engine.collectAsState(initial = app.engine)
     val translator by app.settings.translator.collectAsState(initial = app.translatorEngine)
+    val silence by app.settings.silence.collectAsState(initial = app.silenceSec)
     val scope = rememberCoroutineScope()
     SetupContent(
         items = items, engine = engine, onBack = onBack,
@@ -53,6 +58,8 @@ fun SetupScreen(app: OzenApp, onBack: () -> Unit) {
         onExport = { exportLog(context, app) },
         translator = translator,
         onTranslator = { scope.launch { app.settings.setTranslator(it) } },
+        silence = silence,
+        onSilence = { scope.launch { app.settings.setSilence(it) } },
     )
 }
 
@@ -62,6 +69,7 @@ fun SetupContent(
     items: List<ModelPackItem>, engine: RecognizerEngine, onBack: () -> Unit, onPrepare: () -> Unit,
     onVoiceSettings: () -> Unit, onEngine: (RecognizerEngine) -> Unit, onExport: () -> Unit,
     translator: TranslatorEngine = TranslatorEngine.MLKIT, onTranslator: (TranslatorEngine) -> Unit = {},
+    silence: Float = DEFAULT_SILENCE, onSilence: (Float) -> Unit = {},
 ) {
     val preparing = items.any { it.state == PackState.DOWNLOADING }
 
@@ -110,6 +118,10 @@ fun SetupContent(
         EngineOption(TranslatorEngine.MLKIT, R.string.translator_mlkit, translator, onTranslator)
         EngineOption(TranslatorEngine.NLLB, R.string.translator_nllb, translator, onTranslator)
         if (translator == TranslatorEngine.NLLB) Text(stringResource(R.string.translator_nllb_note), fontSize = 14.sp, color = Color.Gray)
+
+        Text(stringResource(R.string.silence_title, String.format(java.util.Locale.US, "%.1f", silence)), fontSize = 20.sp)
+        Slider(value = silence, valueRange = MIN_SILENCE..MAX_SILENCE, onValueChange = onSilence)
+        Text(stringResource(R.string.silence_note), fontSize = 14.sp, color = Color.Gray)
 
         OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.export_log), fontSize = 18.sp)

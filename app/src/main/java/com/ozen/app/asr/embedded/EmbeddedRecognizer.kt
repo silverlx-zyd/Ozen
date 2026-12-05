@@ -26,11 +26,14 @@ import kotlinx.coroutines.sync.withLock
  * spoken-language model; only Hebrew goes on. Phrase audio is held in memory until then and never
  * written to storage (INV-3).
  */
-class EmbeddedRecognizer(private val context: Context) : HebrewRecognizer {
+class EmbeddedRecognizer(
+    private val context: Context,
+    private val silenceSec: () -> Float = { com.ozen.app.setup.DEFAULT_SILENCE },
+) : HebrewRecognizer {
     @SuppressLint("MissingPermission") // RECORD_AUDIO is granted before the service starts
     override fun start(): Flow<RecognitionEvent> = channelFlow {
         val recognizer = try {
-            OnlineRecognizer(config = EmbeddedModel.config(context))
+            OnlineRecognizer(config = EmbeddedModel.config(context, silenceSec()))
         } catch (e: Throwable) {
             send(RecognitionEvent.Error(-2, false, "модель не загрузилась: ${e.message}"))
             return@channelFlow
