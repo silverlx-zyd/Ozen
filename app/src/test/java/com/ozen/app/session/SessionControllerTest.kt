@@ -360,9 +360,18 @@ class SessionControllerTest {
 
     @Test fun phraseInAnotherLanguageIsLoggedAndNeverTranslated() = runTest {
         val r = Rig(this); r.controller.start(); runCurrent()
+        r.recognizer.send(RecognitionEvent.Partial("ז'יקוטה")); runCurrent()
         r.recognizer.send(RecognitionEvent.Ignored("ז'יקוטה", "language:ru", -0.3f)); runCurrent()
         assertTrue(r.ui.items.isEmpty()); assertTrue(r.speaker.spoken.isEmpty())
+        assertEquals("", r.ui.partial) // no stale Hebrew line left on screen
         val line = r.log.utterances().single()
         assertEquals("language:ru", line["failure"]); assertEquals(true, line["dropped"])
+    }
+
+    @Test fun detectedLanguageIsLoggedForTranslatedPhrases() = runTest {
+        val r = Rig(this); r.controller.start(); runCurrent()
+        r.recognizer.send(RecognitionEvent.Final("שלום", currentTime, -0.2f, "de")); runCurrent()
+        advanceTimeBy(5000); runCurrent()
+        assertEquals("de", r.log.utterances().single()["language"])
     }
 }

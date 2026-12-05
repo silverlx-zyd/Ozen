@@ -107,13 +107,9 @@ class EmbeddedRecognizer(
                         val echoRisk = overlapsPlayback
                         launch(Dispatchers.Default) {
                             val language = if (langId != null && audio.size >= MIN_LID_SAMPLES) langLock.withLock { identify(langId, audio) } else null
-                            when {
-                                // Heard while our own Russian was playing: only an explicit "Hebrew" gets through.
-                                echoRisk && (language == null || !isHebrew(language)) ->
-                                    send(RecognitionEvent.Ignored(text, "echo:${language ?: "unknown"}", conf))
-                                language == null || isHebrew(language) -> send(RecognitionEvent.Final(text, endedAt, conf))
-                                else -> send(RecognitionEvent.Ignored(text, "language:$language", conf))
-                            }
+                            val reason = ignoreReason(language, echoRisk)
+                            if (reason == null) send(RecognitionEvent.Final(text, endedAt, conf, language))
+                            else send(RecognitionEvent.Ignored(text, reason, conf))
                         }
                     }
                     phrase.clear()
@@ -151,7 +147,7 @@ class EmbeddedRecognizer(
         null // if the check itself fails, do not block recognition
     }
 
-    private companion object {
+    companion object {
         const val SAMPLE_RATE = 16000
         const val MAX_PHRASE_SECONDS = 20
         const val FORCE_ENDPOINT_MIN_S = 2.0f
@@ -159,6 +155,20 @@ class EmbeddedRecognizer(
 
         /** Whisper names Hebrew "he"; "yi" (Yiddish) is a frequent mislabel of Hebrew, so it passes too. */
         fun isHebrew(code: String) = code == "he" || code == "iw" || code == "yi"
+
+        /** Cyrillic Slavic languages: what Russian speech (ours or anyone's) is most often labelled as. */
+        private val RUSSIAN_LIKE = setOf("ru", "uk", "be", "bg", "sr", "mk")
+
+        /**
+         * Why a phrase must not be translated, or null. The Whisper-tiny language check is too weak to demand
+         * "Hebrew" (on real Hebrew phrases it answers de, el, tl, nl ...: every phrase would be dropped), so it is
+         * only a veto for Russian-like speech, which is what Ozen must never translate as Hebrew.
+         */
+        fun ignoreReason(language: String?, overlapsPlayback: Boolean): String? = when {
+            language == null || language !in RUSSIAN_LIKE -> null
+            overlapsPlayback -> "echo:$language"
+            else -> "language:$language"
+        }
     }
 }
 

@@ -235,8 +235,11 @@ class SessionController(
                     when (event) {
                         is RecognitionEvent.Partial -> if (micOpen) _ui.update { it.copy(partial = event.text) }
                         is RecognitionEvent.Final -> if (micOpen) onFinal(event)
-                        is RecognitionEvent.Ignored -> if (micOpen) log.append(mapOf("type" to "utterance", "hebrew" to event.text,
-                            "dropped" to true, "failure" to event.reason, "confidence" to event.confidence, "final" to now()))
+                        is RecognitionEvent.Ignored -> if (micOpen) {
+                            _ui.update { it.copy(partial = "") } // the phrase is over; do not leave its Hebrew hanging on screen
+                            log.append(mapOf("type" to "utterance", "hebrew" to event.text, "dropped" to true,
+                                "failure" to event.reason, "confidence" to event.confidence, "final" to now()))
+                        }
                         is RecognitionEvent.Error -> if (!event.recoverable) fatal = event else throw StopRecognition
                     }
                     if (fatal != null) throw StopRecognition
@@ -269,6 +272,7 @@ class SessionController(
         if (text.isEmpty()) return // empty ASR results are dropped (spine, AI boundaries)
         val confidence = event.confidence
         if (confidence != null && confidence < minConfidence) {
+            _ui.update { it.copy(partial = "") } // the phrase is over; do not leave its Hebrew hanging on screen
             // Low-confidence results are dropped, not translated (spine, AI boundaries): often speech in another language.
             log.append(mapOf("type" to "utterance", "hebrew" to text, "dropped" to true, "failure" to "low-confidence",
                 "confidence" to confidence, "final" to now()))
@@ -276,6 +280,7 @@ class SessionController(
         }
         val item = TranslationItem(id = nextId++, hebrew = text)
         confidences[item.id] = confidence
+        languages[item.id] = event.language
         val finalAt = now()
         _ui.update { it.copy(items = it.items + item, partial = "") }
         val mine = sessionId
@@ -313,6 +318,7 @@ class SessionController(
     private data class Timing(val speechEnd: Long, val finalAt: Long, val translatedAt: Long)
     private val pending = HashMap<Int, Timing>()
     private val confidences = HashMap<Int, Float?>()
+    private val languages = HashMap<Int, String?>()
     private val wake = MutableStateFlow(0)
 
     private suspend fun speechLoop() {
@@ -363,7 +369,7 @@ class SessionController(
         "ttsStart" to ttsStart, "ttsEnd" to ttsEnd,
         "lagMs" to if (speechEnd != null && ttsStart != null) ttsStart - speechEnd else null,
         "device" to deviceName(_ui.value.output), "dropped" to dropped, "failure" to failure,
-        "confidence" to confidences[item.id], "translator" to translator.name,
+        "confidence" to confidences[item.id], "language" to languages[item.id], "translator" to translator.name,
     )
 
     private fun deviceName(d: OutputDevice) = when (d) {
