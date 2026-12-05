@@ -69,7 +69,7 @@ class OzenApp : Application() {
         logFile = File(filesDir, "session-log.jsonl")
         readiness = Readiness(listOf(
             SystemRecognizerSource(this), MlKitSource(), RussianVoiceSource(this),
-        ) + EmbeddedModelSource(this) + com.ozen.app.asr.embedded.LanguageIdSource(this) + NllbSource(this))
+        ) + EmbeddedModelSource(this) + com.ozen.app.asr.embedded.LanguageIdSource(this) + com.ozen.app.asr.embedded.SpeakerSource(this) + NllbSource(this))
         val outputs = AndroidOutputMonitor(this)
         val system = SystemRecognizer(this) { silenceSec }
         val embedded = EmbeddedRecognizer(this, { silenceSec }, inputRoute) { controller.isSpeaking }

@@ -156,6 +156,9 @@ fun MainContent(
 @Composable
 private fun TranslationRow(item: TranslationItem) {
     Column(Modifier.fillMaxWidth()) {
+        item.speaker?.let { n ->
+            Text(stringResource(R.string.speaker_label, n), fontSize = 14.sp, color = speakerColor(n))
+        }
         val russian = item.russian
         if (russian == null && item.status == ItemStatus.TRANSLATING) {
             Text(stringResource(R.string.translating), fontSize = RUSSIAN_TEXT_SIZE, color = Color.Gray)
@@ -167,6 +170,9 @@ private fun TranslationRow(item: TranslationItem) {
         HebrewText(item.hebrew, if (item.status == ItemStatus.FAILED) Color(0xFFB00020) else Color.Gray)
     }
 }
+
+private val SPEAKER_COLORS = listOf(0xFF1565C0, 0xFFC62828, 0xFF2E7D32, 0xFF6A1B9A, 0xFFEF6C00, 0xFF00838F)
+private fun speakerColor(n: Int) = Color(SPEAKER_COLORS[(n - 1).mod(SPEAKER_COLORS.size)])
 
 /** Hebrew original, smaller, right to left (E05-REQ-02). */
 @Composable

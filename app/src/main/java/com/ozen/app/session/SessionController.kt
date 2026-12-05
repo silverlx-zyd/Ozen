@@ -25,6 +25,8 @@ data class TranslationItem(
     val hebrew: String,
     val russian: String? = null,
     val status: ItemStatus = ItemStatus.TRANSLATING,
+    /** Who spoke (1, 2 ...), when the engine could tell; numbers last for one session. */
+    val speaker: Int? = null,
 )
 
 data class SessionUi(
@@ -278,7 +280,7 @@ class SessionController(
                 "confidence" to confidence, "final" to now()))
             return
         }
-        val item = TranslationItem(id = nextId++, hebrew = text)
+        val item = TranslationItem(id = nextId++, hebrew = text, speaker = event.speaker)
         confidences[item.id] = confidence
         languages[item.id] = event.language
         val finalAt = now()
@@ -369,7 +371,7 @@ class SessionController(
         "ttsStart" to ttsStart, "ttsEnd" to ttsEnd,
         "lagMs" to if (speechEnd != null && ttsStart != null) ttsStart - speechEnd else null,
         "device" to deviceName(_ui.value.output), "dropped" to dropped, "failure" to failure,
-        "confidence" to confidences[item.id], "language" to languages[item.id], "translator" to translator.name,
+        "confidence" to confidences[item.id], "language" to languages[item.id], "speaker" to item.speaker, "translator" to translator.name,
     )
 
     private fun deviceName(d: OutputDevice) = when (d) {

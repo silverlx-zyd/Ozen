@@ -58,4 +58,5 @@
 
     <string name="notification_channel">Прослушивание</string>
     <string name="notification_title">Озен слушает иврит</string>
+    <string name="speaker_label">Говорящий %1$d</string>
 </resources>

@@ -52,6 +52,10 @@ class EmbeddedRecognizer(
         val langId: SpokenLanguageIdentification? = if (LanguageIdModel.present(context)) {
             runCatching { SpokenLanguageIdentification(config = LanguageIdModel.config(context)) }.getOrNull()
         } else null
+        val voices: com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor? = if (SpeakerModel.present(context)) {
+            runCatching { com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(config = SpeakerModel.config(context)) }.getOrNull()
+        } else null
+        val tracker = com.ozen.app.speaker.SpeakerTracker()
         val langLock = Mutex() // the identifier is used from background coroutines, one at a time
         val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val record = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
@@ -113,7 +117,8 @@ class EmbeddedRecognizer(
                         launch(Dispatchers.Default) {
                             val language = if (langId != null && audio.size >= MIN_LID_SAMPLES) langLock.withLock { identify(langId, audio) } else null
                             val reason = ignoreReason(language, echoRisk)
-                            if (reason == null) send(RecognitionEvent.Final(text, endedAt, conf, language))
+                            val speaker = if (reason == null && voices != null && audio.size >= MIN_VOICE_SAMPLES) langLock.withLock { voiceOf(voices, tracker, audio) } else null
+                            if (reason == null) send(RecognitionEvent.Final(text, endedAt, conf, language, speaker))
                             else send(RecognitionEvent.Ignored(text, reason, conf))
                         }
                     }
@@ -134,11 +139,24 @@ class EmbeddedRecognizer(
             stream.release()
             recognizer.release()
             // A running language check cannot be interrupted; wait for it before freeing the native model.
-            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { langLock.withLock { langId?.release() } }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { langLock.withLock { langId?.release(); voices?.release() } }
         }
     }.flowOn(Dispatchers.Default)
 
     override fun stop() = Unit
+
+    private fun voiceOf(ex: com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor, tracker: com.ozen.app.speaker.SpeakerTracker, audio: FloatArray): Int? = try {
+        val s = ex.createStream()
+        try {
+            s.acceptWaveform(audio, SAMPLE_RATE)
+            s.inputFinished()
+            if (ex.isReady(s)) tracker.assign(ex.compute(s)) else null
+        } finally {
+            s.release()
+        }
+    } catch (e: Throwable) {
+        null // a failed voice print only means no label
+    }
 
     private fun identify(id: SpokenLanguageIdentification, audio: FloatArray): String? = try {
         id.createStream().let { s ->
@@ -159,6 +177,7 @@ class EmbeddedRecognizer(
         const val FORCE_ENDPOINT_MIN_S = 2.0f
         const val SOFT_CUT_S = 5
         const val MAX_CUT_S = 9
+        const val MIN_VOICE_SAMPLES = SAMPLE_RATE // under a second there is too little voice to tell
         const val MIN_LID_SAMPLES = SAMPLE_RATE / 2 // shorter than half a second: language is not reliable
 
         /** Whisper names Hebrew "he"; "yi" (Yiddish) is a frequent mislabel of Hebrew, so it passes too. */

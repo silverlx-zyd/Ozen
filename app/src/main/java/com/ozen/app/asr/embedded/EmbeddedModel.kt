@@ -163,3 +163,40 @@ class LanguageIdSource(private val context: Context) : PackSource {
         return check()
     }
 }
+
+/** Voice-print model (WeSpeaker ResNet34): tells speakers apart so each phrase can carry a "who" label. */
+object SpeakerModel {
+    const val ID = "embedded-speaker"
+    const val URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx"
+    const val FILE = "wespeaker_en_voxceleb_resnet34.onnx"
+    const val SIZE = 26_534_365L
+
+    fun dir(context: Context) = File(context.filesDir, "models/wespeaker")
+    fun present(context: Context) = File(dir(context), FILE).let { it.isFile && it.length() == SIZE }
+
+    fun config(context: Context) = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig(
+        model = File(dir(context), FILE).path, numThreads = 1,
+    )
+}
+
+class SpeakerSource(private val context: Context) : PackSource {
+    override val id = SpeakerModel.ID
+    override val label = "Определение говорящего (≈27 МБ)"
+    override val engines = setOf(RecognizerEngine.EMBEDDED)
+
+    override suspend fun check(): CheckResult = withContext(Dispatchers.Default) {
+        if (!SpeakerModel.present(context)) return@withContext CheckResult(PackState.MISSING)
+        try {
+            com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(config = SpeakerModel.config(context)).release()
+            CheckResult(PackState.READY)
+        } catch (e: Throwable) {
+            SpeakerModel.dir(context).deleteRecursively()
+            CheckResult(PackState.FAILED, "Модель не загрузилась: ${e.message}")
+        }
+    }
+
+    override suspend fun download(): CheckResult {
+        downloadFiles(SpeakerModel.dir(context), mapOf(SpeakerModel.FILE to SpeakerModel.SIZE)) { SpeakerModel.URL }
+        return check()
+    }
+}
