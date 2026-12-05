@@ -23,6 +23,12 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --console=plain
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug --console=plain
+      - name: Check the two ONNX runtimes are packaged side by side
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$APK" | grep -E "libortjava_rt0.so|libonnxruntime.so"
+          unzip -p "$APK" lib/arm64-v8a/libonnxruntime4j_jni.so | strings | grep -q libortjava_rt0.so \
+            || { echo "NLLB's JNI library does not point at its own runtime"; exit 1; }
       - name: Publish APK to Cloudflare R2
         if: github.event_name != 'pull_request'
         env:

@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -21,6 +23,37 @@ val downloadSherpa by tasks.registering {
         ProcessBuilder("tar", "xjf", archive.absolutePath, "-C", dir.absolutePath, "--wildcards", "*arm64-v8a*")
             .inheritIO().start().waitFor().also { check(it == 0) { "tar failed" } }
         archive.delete()
+    }
+}
+
+// The ONNX Runtime AAR (for NLLB) and sherpa-onnx each ship libonnxruntime.so, in different versions, and Android
+// refuses to link the AAR's JNI library against sherpa's newer copy ("cannot locate symbol OrtGetApiBase").
+// So the AAR's runtime is repackaged under another name (same-length string swap in the ELF string table:
+// the library's own soname and the JNI library's dependency on it), and the two runtimes live side by side.
+val ortAar by configurations.creating
+val ortDir = layout.buildDirectory.dir("ort")
+val ortRenamed = "libortjava_rt0.so" // same length as libonnxruntime.so
+val prepareOrt by tasks.registering {
+    val out = ortDir
+    inputs.files(ortAar)
+    outputs.dir(out)
+    doLast {
+        val target = File(out.get().asFile, "jniLibs/arm64-v8a").apply { deleteRecursively(); mkdirs() }
+        val from = "libonnxruntime.so".toByteArray()
+        val to = ortRenamed.toByteArray()
+        check(from.size == to.size)
+        fun swap(data: ByteArray): ByteArray {
+            var i = 0
+            while (i <= data.size - from.size) {
+                if ((from.indices).all { data[i + it] == from[it] }) { to.copyInto(data, i); i += from.size } else i++
+            }
+            return data
+        }
+        ZipFile(ortAar.singleFile).use { zip ->
+            fun read(name: String) = zip.getInputStream(zip.getEntry("jni/arm64-v8a/$name")).use { it.readBytes() }
+            File(target, ortRenamed).writeBytes(swap(read("libonnxruntime.so")))
+            File(target, "libonnxruntime4j_jni.so").writeBytes(swap(read("libonnxruntime4j_jni.so")))
+        }
     }
 }
 
@@ -52,11 +85,12 @@ android {
 
     buildFeatures { compose = true }
 
-    // sherpa-onnx and the ONNX Runtime AAR both ship libonnxruntime.so. One copy must serve both:
-    // the sherpa build is newer than the AAR's API level, so the Java API stays compatible (see NllbTranslator).
-    packaging.jniLibs.pickFirsts += "**/libonnxruntime.so"
+    // Both the AAR and sherpa-onnx ship libonnxruntime.so: sherpa's wins that name, and the AAR's JNI library is
+    // replaced by the repackaged one from prepareOrt (see above). CI checks the result.
+    packaging.jniLibs.pickFirsts += listOf("**/libonnxruntime.so", "**/libonnxruntime4j_jni.so")
 
     sourceSets.getByName("main").jniLibs.directories.add(sherpaDir.get().dir("jniLibs").asFile.absolutePath)
+    sourceSets.getByName("main").jniLibs.directories.add(ortDir.get().dir("jniLibs").asFile.absolutePath)
     defaultConfig.ndk.abiFilters += "arm64-v8a"
 
     compileOptions {
@@ -83,7 +117,7 @@ android {
     }
 }
 
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(downloadSherpa) }
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(downloadSherpa, prepareOrt) }
 
 dependencies {
     implementation(platform(libs.compose.bom))
@@ -98,6 +132,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
     implementation(libs.onnxruntime.android)
+    ortAar("com.microsoft.onnxruntime:onnxruntime-android:${libs.versions.onnxruntime.get()}@aar")
     implementation(libs.gson)
 
     testImplementation(libs.junit)
