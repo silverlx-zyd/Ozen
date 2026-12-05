@@ -12,6 +12,9 @@ import java.nio.LongBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -23,6 +26,13 @@ import kotlinx.coroutines.withContext
  * Greedy decoding with the key/value cache of the merged decoder. The models load on first use (about a
  * gigabyte of memory), so call [warmUp] when the engine is chosen.
  */
+sealed interface NllbState {
+    data object Idle : NllbState
+    data object Loading : NllbState
+    data class Ready(val loadMs: Long) : NllbState
+    data class Failed(val reason: String) : NllbState
+}
+
 class NllbTranslator(private val dir: File, private val threads: Int = 4) : Translator {
     override val name = "nllb"
 
@@ -32,8 +42,11 @@ class NllbTranslator(private val dir: File, private val threads: Int = 4) : Tran
     private var decoder: OrtSession? = null
     private val env: OrtEnvironment get() = OrtEnvironment.getEnvironment()
 
+    private val _state = MutableStateFlow<NllbState>(NllbState.Idle)
+    val state: StateFlow<NllbState> = _state.asStateFlow()
+
     /** Loads the models ahead of the first phrase. Safe to call repeatedly. */
-    suspend fun warmUp() = lock.withLock { withContext(Dispatchers.Default) { loadLocked() } }
+    suspend fun warmUp() = lock.withLock { withContext(Dispatchers.Default) { loadLocked() }; Unit }
 
     override suspend fun translate(hebrew: String): String = lock.withLock {
         withContext(Dispatchers.Default) {
@@ -42,7 +55,13 @@ class NllbTranslator(private val dir: File, private val threads: Int = 4) : Tran
             if (ids.size <= 2) return@withContext ""
             val maxNew = minOf(MAX_NEW_TOKENS, ids.size * 3 + 10)
             val ctx = currentCoroutineContext()
-            tok.decode(generate(ids, tok.languageId(TARGET_LANG), maxNew) { ctx.ensureActive() }).removePrefix("- ") // the model sometimes opens with a dash
+            try {
+                tok.decode(generate(ids, tok.languageId(TARGET_LANG), maxNew) { ctx.ensureActive() }).removePrefix("- ") // the model sometimes opens with a dash
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) { // native errors must not escape as Errors and crash the app
+                throw IllegalStateException("NLLB failed: ${e.message}", e)
+            }
         }
     }
 
@@ -50,10 +69,25 @@ class NllbTranslator(private val dir: File, private val threads: Int = 4) : Tran
     suspend fun release() = lock.withLock {
         encoder?.close(); decoder?.close()
         encoder = null; decoder = null; tokenizer = null
+        _state.value = NllbState.Idle
     }
 
+    /** Loads (once) and records progress; any failure, including a native linking error, becomes a readable one. */
     private fun loadLocked(): NllbTokenizer {
         tokenizer?.let { if (encoder != null && decoder != null) return it }
+        _state.value = NllbState.Loading
+        val start = System.nanoTime()
+        try {
+            return loadFiles().also { _state.value = NllbState.Ready((System.nanoTime() - start) / 1_000_000) }
+        } catch (e: Throwable) {
+            encoder?.close(); decoder?.close(); encoder = null; decoder = null; tokenizer = null
+            val reason = e.message ?: e.javaClass.simpleName
+            _state.value = NllbState.Failed(reason)
+            throw IllegalStateException("NLLB did not load: $reason", e)
+        }
+    }
+
+    private fun loadFiles(): NllbTokenizer {
         val tok = tokenizer ?: File(dir, NllbModel.TOKENIZER).inputStream().use { NllbTokenizer.load(it) }
         fun session(file: String) = env.createSession(File(dir, file).path, OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(threads)

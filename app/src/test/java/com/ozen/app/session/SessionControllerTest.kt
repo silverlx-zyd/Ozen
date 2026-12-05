@@ -112,6 +112,16 @@ class SessionControllerTest {
         assertEquals("bluetooth:Phonak", line["device"])
     }
 
+    @Test fun translationThatNeverReturnsIsReportedNotSilent() = runTest { // a hung model must not mean silence
+        val r = Rig(this); r.translator.delayMs = Long.MAX_VALUE / 4; r.controller.start(); runCurrent()
+        final(r, "שלום")
+        assertEquals(ItemStatus.TRANSLATING, r.ui.items.single().status)
+        advanceTimeBy(TRANSLATE_TIMEOUT_MS + 1_000); runCurrent()
+        assertEquals(Texts.TRANSLATION_FAILED, r.ui.message)
+        assertEquals(ItemStatus.FAILED, r.ui.items.single().status)
+        assertEquals("translation", r.log.utterances().single()["failure"])
+    }
+
     @Test fun emptyRecognitionIsDropped() = runTest {
         val r = Rig(this); r.controller.start(); runCurrent()
         final(r, "   ")

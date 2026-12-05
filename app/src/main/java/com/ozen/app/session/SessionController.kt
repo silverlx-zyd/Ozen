@@ -7,6 +7,7 @@ import com.ozen.app.log.SessionLog
 import com.ozen.app.speech.Speaker
 import com.ozen.app.translate.Translator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -34,6 +35,9 @@ data class SessionUi(
     val message: String? = null,
     val disconnectAlert: Boolean = false,
 )
+
+/** A translation that has not come back after this long is reported as failed instead of leaving silence. */
+const val TRANSLATE_TIMEOUT_MS = 45_000L
 
 const val DEFAULT_MIN_CONFIDENCE = -0.9f
 
@@ -258,14 +262,15 @@ class SessionController(
 
     private suspend fun translateAndQueue(item: TranslationItem, speechEnd: Long, finalAt: Long, mine: Int) {
         val russian = try {
-            translator.translate(item.hebrew)
+            withTimeoutOrNull(TRANSLATE_TIMEOUT_MS) { translator.translate(item.hebrew) }
+                ?: throw IllegalStateException("translation timed out") // never a silent hang (INV-5)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (mine != sessionId) return
             setItem(item.id) { it.copy(status = ItemStatus.FAILED) }
             _ui.update { it.copy(message = Texts.TRANSLATION_FAILED) }
-            log.append(utteranceLog(item, null, speechEnd, finalAt, null, null, null, false, "translation"))
+            log.append(utteranceLog(item, null, speechEnd, finalAt, null, null, null, false, "translation") + mapOf("error" to e.message))
             return
         }
         if (!active || mine != sessionId) return

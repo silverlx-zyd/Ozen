@@ -25,7 +25,7 @@ object NllbModel {
 
     val FILES = mapOf(
         ENCODER to 419_120_483L,
-        DECODER to 475_506_241L,
+        DECODER to 475_507_249L,
         TOKENIZER to 17_331_224L,
     )
 

@@ -12,7 +12,7 @@ on:
 env:
   SOURCE: https://huggingface.co/Xenova/nllb-200-distilled-600M/resolve/261c31d1a5732c67cdd16d80e8d6088507c7ccea/onnx/decoder_model_merged_quantized.onnx
   KEY: models/nllb/decoder_model_merged_fast.onnx
-  EXPECTED_SIZE: "475506241"
+  EXPECTED_SIZE: "475507249"
 
 jobs:
   publish:

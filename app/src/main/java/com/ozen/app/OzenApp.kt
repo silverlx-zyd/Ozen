@@ -48,7 +48,8 @@ class OzenApp : Application() {
     val inputRoute = com.ozen.app.audio.InputRoute()
     @Volatile var silenceSec: Float = DEFAULT_SILENCE
     @Volatile var translatorEngine: TranslatorEngine = TranslatorEngine.MLKIT
-    private lateinit var nllb: NllbTranslator
+    lateinit var nllb: NllbTranslator
+        private set
 
     override fun onCreate() {
         super.onCreate()

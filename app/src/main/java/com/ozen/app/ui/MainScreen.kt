@@ -62,10 +62,12 @@ fun MainScreen(app: OzenApp, onStart: () -> Unit, onSettings: () -> Unit) {
     val engine by app.settings.engine.collectAsState(initial = app.engine)
     val scope = rememberCoroutineScope()
     val input by app.inputRoute.device.collectAsStateWithLifecycle()
+    val nllbState by app.nllb.state.collectAsStateWithLifecycle()
     val translator by app.settings.translator.collectAsState(initial = app.translatorEngine)
     val ready = items.isNotEmpty() && app.readiness.isReady(engine, translator)
     MainContent(
         ui = ui, rate = rate, ready = ready, input = input,
+        modelNote = if (translator == com.ozen.app.translate.TranslatorEngine.NLLB) nllbNote(nllbState) else null,
         onRate = { scope.launch { app.settings.setSpeechRate(it) } },
         onRateFinished = { app.controller.touch() },
         onStartStop = { if (ui.state != SessionState.IDLE && ui.state != SessionState.STOPPED) ListeningService.stop(app) else onStart() },
@@ -82,7 +84,7 @@ fun MainContent(
     ui: SessionUi, rate: Float, ready: Boolean,
     onRate: (Float) -> Unit, onRateFinished: () -> Unit, onStartStop: () -> Unit, onClear: () -> Unit,
     onSettings: () -> Unit, onContinueOnSpeaker: () -> Unit, onStopFromAlert: () -> Unit,
-    input: ActiveInput? = null,
+    input: ActiveInput? = null, modelNote: ModelNote? = null,
 ) {
     val running = ui.state != SessionState.IDLE && ui.state != SessionState.STOPPED
     val list = rememberLazyListState()
@@ -102,6 +104,9 @@ fun MainContent(
             // A Bluetooth microphone puts the hearing aids into call mode: say so in red.
             Text(stringResource(R.string.input_label, inputName(it)), fontSize = 16.sp,
                 color = if (it.kind == InputKind.BLUETOOTH) Color(0xFFB00020) else Color.Gray)
+        }
+        modelNote?.let {
+            Text(it.text, fontSize = 16.sp, color = if (it.error) Color(0xFFB00020) else Color.Gray)
         }
         ui.message?.let {
             Text(it, color = Color(0xFFB00020), fontSize = 20.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
@@ -152,6 +157,9 @@ fun MainContent(
 private fun TranslationRow(item: TranslationItem) {
     Column(Modifier.fillMaxWidth()) {
         val russian = item.russian
+        if (russian == null && item.status == ItemStatus.TRANSLATING) {
+            Text(stringResource(R.string.translating), fontSize = RUSSIAN_TEXT_SIZE, color = Color.Gray)
+        }
         if (russian != null) {
             Text(russian, fontSize = RUSSIAN_TEXT_SIZE, lineHeight = 36.sp,
                 color = if (item.status == ItemStatus.DROPPED) Color.Gray else MaterialTheme.colorScheme.onSurface)
@@ -166,6 +174,16 @@ private fun HebrewText(text: String, color: Color) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Text(text, fontSize = HEBREW_TEXT_SIZE, color = color, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
     }
+}
+
+/** A line about the translation model: loading takes a while after the app starts, and a failure must be visible. */
+data class ModelNote(val text: String, val error: Boolean)
+
+@Composable
+fun nllbNote(state: com.ozen.app.translate.nllb.NllbState): ModelNote? = when (state) {
+    com.ozen.app.translate.nllb.NllbState.Loading -> ModelNote(stringResource(R.string.nllb_loading), false)
+    is com.ozen.app.translate.nllb.NllbState.Failed -> ModelNote(stringResource(R.string.nllb_failed, state.reason), true)
+    else -> null
 }
 
 @Composable

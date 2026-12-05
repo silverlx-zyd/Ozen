@@ -7,6 +7,9 @@
     <string name="settings">Настройки</string>
     <string name="back">Назад</string>
     <string name="speed">Скорость речи: %1$s×</string>
+    <string name="translating">перевод…</string>
+    <string name="nllb_loading">Модель перевода загружается (до минуты)…</string>
+    <string name="nllb_failed">Модель перевода не загрузилась: %1$s</string>
     <string name="input_label">Микрофон: %1$s</string>
     <string name="input_builtin">встроенный (телефон)</string>
     <string name="input_wired">проводной</string>
