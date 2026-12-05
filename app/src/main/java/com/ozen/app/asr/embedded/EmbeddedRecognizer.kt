@@ -73,6 +73,7 @@ class EmbeddedRecognizer(
             var lastText = ""
             var lastActive = SystemClock.elapsedRealtime()
             var quietSamples = 0 // audio since the text last changed
+            var utterSamples = 0 // audio since the phrase began
             var wasMuted = false
             var overlapsPlayback = false
             val forceAfter = (maxOf(FORCE_ENDPOINT_MIN_S, silenceSec() * 2) * SAMPLE_RATE).toInt()
@@ -81,13 +82,14 @@ class EmbeddedRecognizer(
                 val n = record.read(shorts, 0, shorts.size)
                 if (n <= 0) { send(RecognitionEvent.Error(-3, true, "ошибка чтения микрофона")); return@channelFlow }
                 if (muted) { // our own speech is playing: keep reading so the buffer never overflows, but hear nothing
-                    if (!wasMuted) { wasMuted = true; phrase.clear(); recognizer.reset(stream); lastText = ""; quietSamples = 0; overlapsPlayback = false }
+                    if (!wasMuted) { wasMuted = true; phrase.clear(); recognizer.reset(stream); lastText = ""; quietSamples = 0; utterSamples = 0; overlapsPlayback = false }
                     continue
                 }
                 wasMuted = false
                 if (playbackActive()) overlapsPlayback = true
                 val samples = FloatArray(n) { shorts[it] / 32768f }
                 phrase.add(samples)
+                if (lastText.isNotEmpty()) utterSamples += n
                 stream.acceptWaveform(samples, SAMPLE_RATE)
                 while (recognizer.isReady(stream)) recognizer.decode(stream)
                 val result = recognizer.getResult(stream)
@@ -99,7 +101,10 @@ class EmbeddedRecognizer(
                     if (text.isNotEmpty()) send(RecognitionEvent.Partial(text))
                 } else quietSamples += n
                 // Safety net: if the model never signals the end of a phrase (noise, a stall), end it ourselves.
-                if (recognizer.isEndpoint(stream) || (text.isNotEmpty() && quietSamples >= forceAfter)) {
+                // Continuous speech (counting, a long story) never pauses: cut it at a short gap after SOFT_CUT_S, or at MAX_CUT_S regardless.
+                val longRun = text.isNotEmpty() && (utterSamples >= MAX_CUT_S * SAMPLE_RATE ||
+                    (utterSamples >= SOFT_CUT_S * SAMPLE_RATE && quietSamples >= SAMPLE_RATE / 3))
+                if (recognizer.isEndpoint(stream) || longRun || (text.isNotEmpty() && quietSamples >= forceAfter)) {
                     if (text.isNotEmpty()) {
                         val conf = result.ysProbs.takeIf { it.isNotEmpty() }?.average()?.toFloat()
                         val audio = phrase.take()
@@ -116,6 +121,7 @@ class EmbeddedRecognizer(
                     recognizer.reset(stream)
                     lastText = ""
                     quietSamples = 0
+                    utterSamples = 0
                     overlapsPlayback = false
                 }
             }
@@ -151,6 +157,8 @@ class EmbeddedRecognizer(
         const val SAMPLE_RATE = 16000
         const val MAX_PHRASE_SECONDS = 20
         const val FORCE_ENDPOINT_MIN_S = 2.0f
+        const val SOFT_CUT_S = 5
+        const val MAX_CUT_S = 9
         const val MIN_LID_SAMPLES = SAMPLE_RATE / 2 // shorter than half a second: language is not reliable
 
         /** Whisper names Hebrew "he"; "yi" (Yiddish) is a frequent mislabel of Hebrew, so it passes too. */
