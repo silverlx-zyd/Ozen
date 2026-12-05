@@ -44,7 +44,7 @@ The father hears Russian in his hearing aids and sees their name on screen, and 
 - **E03-REQ-11 — Continue on speaker:** WHEN the user chooses to continue, Ozen shall resume the Session on the phone speaker.
 - **E03-REQ-12 — Reconnect:** IF the hearing aids reconnect while the alert shows, THEN Ozen shall close the alert and resume the Session on the hearing aids.
 - **E03-REQ-07 (OKR-1) — Device in log:** WHEN an Utterance completes, the SessionLog shall record the Output device used.
-- **E03-REQ-08 — Mic gate:** WHILE the Output device is the phone speaker, Ozen shall stop microphone capture from TTS start until TTS end.
+- **E03-REQ-08 — Mic gate (amended 2026-12-05, see E06-REQ-08/11):** WHILE the Output device is the phone speaker, Ozen shall stop microphone capture from TTS start until TTS end, unless listen-while-speaking applies.
 - **E03-REQ-09 — Mic resume:** WHEN TTS ends on the phone speaker, Ozen shall resume microphone capture.
 
 ## Story Coverage Matrix
@@ -76,3 +76,4 @@ The father hears Russian in his hearing aids and sees their name on screen, and 
 
 - Decision: 2026-12-04 — no epic PRD; personal stakes and the parent PRD and architecture settle the behavior.
 - Decision: 2026-12-04 — when the hearing aids disconnect, Ozen pauses, alerts, and waits for the user's answer (continue on the phone speaker or stop).
+- Decision: 2026-12-05 — REPLAN: E03-REQ-08 relaxed for the own engine by epic-field-choices story 2 (E06-REQ-08/11). Built story 3.2 stays as built; its plan is not rewritten. Its 10-min zero-self-translation check now runs with the setting on and off.

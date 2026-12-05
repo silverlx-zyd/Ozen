@@ -1,0 +1,45 @@
+# Stories of epic-field-choices (built before ticketed). Table order is build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "The translator can be chosen and its state is always visible"
+description = "Settings offers ML Kit or the direct NLLB translator; loading, failure, timeout and a pending marker are always shown, and the log names the engine."
+verify = "With NLLB chosen and Prepare done, a Hebrew phrase shows «перевод…» then Russian; with the model missing the screen shows a Russian failure, never silence."
+covers = ["E06-REQ-01", "E06-REQ-02", "E06-REQ-03", "E06-REQ-04", "E06-REQ-05", "E06-REQ-06", "E06-REQ-07"]
+okrs = ["OKR-2"]
+invariants = ["INV-1", "INV-2", "INV-5"]
+context = ["_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md"]
+after = ["epic-walking-skeleton"]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Phrases are not lost around Ozen’s own speech"
+description = "The microphone stays open while Russian plays (own engine), Russian-like speech is vetoed, and phrases end by silence, forced end or a cut of continuous speech."
+verify = "On the phone speaker, counting aloud in Hebrew for 25 s with no pause yields every number translated; Russian speech nearby is not translated."
+covers = ["E06-REQ-08", "E06-REQ-09", "E06-REQ-10", "E06-REQ-11", "E06-REQ-12", "E06-REQ-13", "E06-REQ-14", "E06-REQ-15"]
+okrs = ["OKR-1"]
+invariants = ["INV-4", "INV-5"]
+context = ["_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md"]
+after = ["epic-hearing-aid-audio"]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Each phrase says who spoke"
+description = "On-device voice prints give each phrase a per-session speaker number and colour, so the father can tell voices apart in a conversation."
+verify = "Two people alternate in Hebrew; their phrases show different speaker labels and the same person keeps the same label."
+covers = ["E06-REQ-16", "E06-REQ-17", "E06-REQ-18"]
+invariants = ["INV-1", "INV-2", "INV-3"]
+context = ["_bmad-output/initiative-ozen/arch-spine-ozen/arch-spine-ozen.md"]
+after = [2]
+hitl = true
+risk = "medium"
+refine = true

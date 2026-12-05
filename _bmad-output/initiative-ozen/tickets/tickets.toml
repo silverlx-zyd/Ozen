@@ -43,3 +43,12 @@ description = "The father runs a doctor visit without help, and the Russian READ
 covers = ["CAP-5", "CAP-6"]
 okrs = ["OKR-4"]
 after = [{ epic = 1, needs = "the working screen and pipeline" }, { epic = 3, needs = "the pairing and output-device behavior the README describes" }]
+
+[[epic]]
+id = 6
+slug = "epic-field-choices"
+title = "Choices and fixes from real-phone testing"
+description = "Second translator (NLLB), microphone that stays open while Russian plays, phrase endings for continuous speech, and speaker labels, built during real-phone tests and ticketed after the fact."
+covers = ["CAP-1", "CAP-2"]
+okrs = ["OKR-1", "OKR-2"]
+after = [{ epic = 1, needs = "the pipeline and SessionController" }, { epic = 3, needs = "the mic gate it relaxes" }, { epic = 4, needs = "the embedded recognizer and language check" }]

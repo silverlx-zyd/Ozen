@@ -31,19 +31,20 @@ The father follows Hebrew lectures and doctor visits in Russian, with Russian sp
 
 | ID | Capability / Workstream | Owning Children | OKRs Moved |
 | --- | --- | --- | --- |
-| CAP-1 | Hebrew recognition — offline, continuous, with partials | E01, E02, E04 | OKR-2, OKR-3 |
-| CAP-2 | He→Ru translation on device | E01 | OKR-2 |
+| CAP-1 | Hebrew recognition — offline, continuous, with partials | E01, E02, E04, E06 | OKR-2, OKR-3 |
+| CAP-2 | He→Ru translation on device (ML Kit or NLLB) | E01, E06 | OKR-2 |
 | CAP-3 | Russian speech to the hearing aids | E01, E03 | OKR-1 |
 | CAP-4 | Offline readiness — Prepare and the Hebrew-support check | E01 | OKR-4 |
 | CAP-5 | Easy display and controls for an older user | E05 | OKR-4 |
 | CAP-6 | Build and docs — CI-built APK, Russian README | E01, E05 | — |
+| CAP-7 | Who is speaking — per-session speaker labels (pending PRD) | E06 | — |
 
 ## Invariants
 
 - **INV-1 — Works offline:** After Prepare completes, Ozen shall recognize, translate and speak with no network connection.
 - **INV-2 — Stays on the phone:** Ozen shall not send audio or text off the device.
 - **INV-3 — No recordings kept:** Ozen shall not save captured audio to storage.
-- **INV-4 — No self-translation:** IF TTS plays through the phone speaker, THEN Ozen shall stop microphone capture until TTS ends.
+- **INV-4 — No self-translation (amended 2026-12-05):** IF TTS plays through the phone speaker, THEN Ozen shall stop microphone capture until TTS ends, unless listen-while-speaking is on with the own engine, whose language check vetoes Russian.
 - **INV-5 — Failures are visible:** IF recognition, translation or TTS fails, THEN Ozen shall show the failure in Russian on screen.
 
 ## Done when
@@ -60,6 +61,7 @@ The father follows Hebrew lectures and doctor visits in Russian, with Russian sp
 - Non-goal: publishing on Google Play.
 - Touch point: Android on-device SpeechRecognizer — recognition engine; owner: E01/E02.
 - Touch point: ML Kit on-device Translation — he→ru models; owner: E01.
+- Touch point: NLLB-200 distilled 600M (CC-BY-NC 4.0, personal use), ONNX Runtime, WeSpeaker voice-print model — consumed; owner: E06.
 - Touch point: Android TextToSpeech, offline Russian voice — speech output; owner: E01/E03.
 - Touch point: Bluetooth Classic (A2DP) to Phonak hearing aids — audio route; owner: E03.
 
@@ -72,3 +74,5 @@ The father follows Hebrew lectures and doctor visits in Russian, with Russian sp
 
 - Open question: Is E04 required? Does the A56's on-device recognizer support Hebrew offline? Owner: the user, from the E01 check screen (PRD OQ-1).
 - Open question: Battery drain limit per hour of listening. Owner: the user, after the first 60-min test (PRD OQ-2).
+- Decision: 2026-12-05 — REPLAN (user chose the contained path): features built during real-phone testing (NLLB translator, listen-while-speaking and language veto, silence setting, microphone indicator, phrase cutting, speaker labels, translation timeout/state lines, extra log fields) are ticketed as epic-field-choices (E06, three built stories). INV-4 amended above; CAP-7 added pending the PRD.
+- Source conflict: prd-ozen and arch-spine-ozen (AD-3 event shape, AD-8 mic gate, AD-9 readiness filters, AD-10 extra models, AD-12 log fields, no AD for translator engines or the two ONNX runtimes) lag the code. Owners: John (INV-4 wording, CAP-2 choice, CAP-7), Winston (spine updates). Briefs given by Sofia 2026-12-05.
